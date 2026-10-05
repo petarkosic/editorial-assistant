@@ -61,6 +61,10 @@ Evaluate the brief on these criteria, each scored 1-5 (5 = excellent):
    search/fetch choices sensible, did the agent stop at a reasonable point, and
    were there any wasted or redundant tool calls? If no trace was available, say
    so explicitly in your reasoning for this criterion instead of guessing.
+   NOTE: by design the agent calls finish_research, then makes one short follow-up
+   pass (a search or fetch or two on its own open questions), then calls
+   finish_research again with the updated brief. A second finish_research is
+   therefore expected: never count it as redundancy.
 
 Return ONLY valid JSON of this exact shape:
 {

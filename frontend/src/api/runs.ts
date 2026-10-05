@@ -15,9 +15,26 @@ export interface ScoutReportContent {
 	important_findings: ScoutFinding[];
 }
 
+export type RunStatus =
+	| 'scouting'
+	| 'selecting'
+	| 'in_progress'
+	| 'done'
+	| 'failed';
+
+export type StoryStatus =
+	| 'pending'
+	| 'researching'
+	| 'research_ready'
+	| 'synthesizing'
+	| 'draft_ready'
+	| 'approved'
+	| 'rejected'
+	| 'failed';
+
 export interface StoryOut {
 	id: string;
-	status: string;
+	status: StoryStatus;
 	selected: boolean;
 	finding: ScoutFinding;
 }
@@ -39,7 +56,7 @@ export interface EvaluationOut {
 
 export interface RunSummary {
 	id: string;
-	status: string;
+	status: RunStatus;
 	source_kind: string;
 	source_query: string | null;
 	error: string | null;
@@ -49,7 +66,7 @@ export interface RunSummary {
 
 export interface RunDetail {
 	id: string;
-	status: string;
+	status: RunStatus;
 	source_kind: string;
 	source_query: string | null;
 	error: string | null;
@@ -119,7 +136,7 @@ export type UpdateDraftBody = Pick<
 export interface StoryDetail {
 	id: string;
 	run_id: string;
-	status: string;
+	status: StoryStatus;
 	finding: ScoutFinding;
 	selected: boolean;
 	error: string | null;

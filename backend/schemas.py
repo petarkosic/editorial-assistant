@@ -17,10 +17,16 @@ class StoryOut(BaseModel):
     finding: dict
 
 
+class EvaluationScoreOut(BaseModel):
+    criterion: str
+    score: int
+    reasoning: str
+
+
 class EvaluationOut(BaseModel):
     stage: str
     overall_score: float
-    scores: list[dict]
+    scores: list[EvaluationScoreOut]
     strengths: list[str]
     weaknesses: list[str]
     suggestions: str
