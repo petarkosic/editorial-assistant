@@ -1,17 +1,31 @@
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models import Artifact, Evaluation, Run, Story
+from backend.models import (
+    ArticleDraftRecord,
+    BriefSourceRecord,
+    Evaluation,
+    EvaluationScoreRecord,
+    ResearchBriefRecord,
+    ResearchToolCallRecord,
+    Run,
+    Story,
+)
+from backend.statuses import RunStatus, StoryStatus
+from common.models import ArticleDraft, ResearchBrief, SourceDocument
+from evaluation.judge import StageEvaluation
 
 
 async def create_run(
     session: AsyncSession, source_kind: str, source_query: str | None
 ) -> Run:
-    run = Run(status="scouting", source_kind=source_kind, source_query=source_query)
+    run = Run(
+        status=RunStatus.SCOUTING, source_kind=source_kind, source_query=source_query
+    )
     session.add(run)
-    
+
     return run
 
 
@@ -34,6 +48,10 @@ async def get_run(session: AsyncSession, run_id) -> Run | None:
     ).scalar_one_or_none()
 
 
+async def delete_run(session: AsyncSession, run: Run) -> None:
+    await session.delete(run)
+
+
 async def get_stories_for_run(session: AsyncSession, run_id) -> list[Story]:
     return list(
         (
@@ -44,44 +62,6 @@ async def get_stories_for_run(session: AsyncSession, run_id) -> list[Story]:
             )
         ).scalars()
     )
-
-
-async def get_story(session: AsyncSession, story_id) -> Story | None:
-    return (
-        await session.execute(select(Story).where(Story.id == story_id))
-    ).scalar_one_or_none()
-
-
-async def get_scout_artifact(session: AsyncSession, run_id) -> Artifact | None:
-    return (
-        (
-            await session.execute(
-                select(Artifact)
-                .where(Artifact.run_id == run_id, Artifact.kind == "scout_report")
-                .order_by(Artifact.created_at.desc())
-            )
-        )
-        .scalars()
-        .first()
-    )
-
-
-async def get_scout_evaluation(session: AsyncSession, run_id) -> Evaluation | None:
-    return (
-        (
-            await session.execute(
-                select(Evaluation)
-                .where(Evaluation.run_id == run_id, Evaluation.stage == "scout")
-                .order_by(Evaluation.created_at.desc())
-            )
-        )
-        .scalars()
-        .first()
-    )
-
-
-async def delete_run(session: AsyncSession, run: Run) -> None:
-    await session.delete(run)
 
 
 async def get_story(session: AsyncSession, run_id, story_id) -> Story | None:
@@ -97,60 +77,210 @@ async def mark_stories_selected(session: AsyncSession, story_ids: list) -> None:
     an already-selected story is a no-op, never resets its progress."""
     await session.execute(
         Story.__table__.update()
-        .where(Story.id.in_(story_ids), Story.status == "pending")
+        .where(Story.id.in_(story_ids), Story.status == StoryStatus.PENDING)
         .values(selected=True)
     )
 
 
-async def get_research_artifact(session: AsyncSession, story_id) -> Artifact | None:
-    return (
-        (
-            await session.execute(
-                select(Artifact)
-                .where(Artifact.story_id == story_id, Artifact.kind == "research_brief")
-                .order_by(Artifact.created_at.desc())
-            )
+def scout_report_dict(run: Run, stories: list[Story]) -> dict | None:
+    """The scout report in the shape the API serves, rebuilt from the run and its
+    stories. None until scouting has finished."""
+    if run.scouted_at is None:
+        return None
+
+    return {
+        "generated_at": run.scouted_at.isoformat(),
+        "analyzed_articles": run.analyzed_articles or 0,
+        "important_findings": [s.finding for s in stories],
+        "excluded_articles": list(run.excluded_articles),
+    }
+
+
+# --- research brief ---------------------------------------------------------
+
+
+async def save_research_brief(
+    session: AsyncSession, story_id: uuid.UUID, brief: ResearchBrief
+) -> None:
+    """Replace the story's brief (and its sources) with `brief`."""
+    existing = await session.get(ResearchBriefRecord, story_id)
+    if existing is not None:
+        await session.delete(existing)
+        await session.flush()
+
+    session.add(
+        ResearchBriefRecord(
+            story_id=story_id,
+            background=brief.background,
+            key_facts=list(brief.key_facts),
+            open_questions=list(brief.open_questions),
+            fact_check_flags=list(brief.fact_check_flags),
         )
-        .scalars()
-        .first()
+    )
+    await session.flush()
+
+    session.add_all(
+        BriefSourceRecord(
+            story_id=story_id,
+            position=position,
+            url=source.url,
+            fetch_status=source.fetch_status,
+            char_count=source.char_count,
+        )
+        for position, source in enumerate(brief.sources)
     )
 
 
-async def get_research_trace_artifact(session: AsyncSession, story_id) -> Artifact | None:
-    return (
-        (
-            await session.execute(
-                select(Artifact)
-                .where(Artifact.story_id == story_id, Artifact.kind == "research_trace")
-                .order_by(Artifact.created_at.desc())
-            )
+async def get_research_brief(
+    session: AsyncSession, story_id: uuid.UUID
+) -> ResearchBrief | None:
+    row = await session.get(ResearchBriefRecord, story_id)
+    if row is None:
+        return None
+
+    sources = (
+        await session.execute(
+            select(BriefSourceRecord)
+            .where(BriefSourceRecord.story_id == story_id)
+            .order_by(BriefSourceRecord.position)
         )
-        .scalars()
-        .first()
+    ).scalars()
+
+    return ResearchBrief(
+        background=row.background,
+        key_facts=list(row.key_facts),
+        open_questions=list(row.open_questions),
+        fact_check_flags=list(row.fact_check_flags),
+        sources=[
+            SourceDocument(url=s.url, fetch_status=s.fetch_status, char_count=s.char_count)
+            for s in sources
+        ],
     )
 
 
-async def get_research_evaluation(session: AsyncSession, story_id) -> Evaluation | None:
+# --- research tool calls (the research trace) --------------------------------
+
+
+async def clear_tool_calls(session: AsyncSession, story_id: uuid.UUID) -> None:
+    await session.execute(
+        delete(ResearchToolCallRecord).where(ResearchToolCallRecord.story_id == story_id)
+    )
+
+
+def add_tool_call(
+    session: AsyncSession, story_id: uuid.UUID, position: int, entry: dict
+) -> None:
+    args = entry.get("args") or {}
+    query, url = args.get("query"), args.get("url")
+
+    session.add(
+        ResearchToolCallRecord(
+            story_id=story_id,
+            position=position,
+            tool=entry["tool"],
+            query=query if isinstance(query, str) else None,
+            url=url if isinstance(url, str) else None,
+            result_summary=entry.get("result_summary", ""),
+        )
+    )
+
+
+async def get_tool_calls(session: AsyncSession, story_id: uuid.UUID) -> list[dict]:
+    rows = (
+        await session.execute(
+            select(ResearchToolCallRecord)
+            .where(ResearchToolCallRecord.story_id == story_id)
+            .order_by(ResearchToolCallRecord.position)
+        )
+    ).scalars()
+
+    def args_of(row: ResearchToolCallRecord) -> dict:
+        if row.query is not None:
+            return {"query": row.query}
+        if row.url is not None:
+            return {"url": row.url}
+
+        return {}
+
+    return [
+        {"tool": r.tool, "args": args_of(r), "result_summary": r.result_summary}
+        for r in rows
+    ]
+
+
+# --- article draft -----------------------------------------------------------
+
+
+async def save_article_draft(
+    session: AsyncSession, story_id: uuid.UUID, draft: ArticleDraft
+) -> None:
+    record = await session.get(ArticleDraftRecord, story_id)
+    if record is None:
+        record = ArticleDraftRecord(story_id=story_id)
+        session.add(record)
+
+    record.headline = draft.headline
+    record.lede = draft.lede
+    record.body = list(draft.body)
+    record.key_points = list(draft.key_points)
+    record.sources_cited = list(draft.sources_cited)
+    record.based_on_title = draft.based_on_title
+    record.generated_at = draft.generated_at
+    record.edited = draft.edited
+
+
+async def get_article_draft(
+    session: AsyncSession, story_id: uuid.UUID
+) -> ArticleDraft | None:
+    row = await session.get(ArticleDraftRecord, story_id)
+    if row is None:
+        return None
+
+    return ArticleDraft(
+        headline=row.headline,
+        lede=row.lede,
+        body=list(row.body),
+        key_points=list(row.key_points),
+        sources_cited=list(row.sources_cited),
+        based_on_title=row.based_on_title,
+        generated_at=row.generated_at,
+        edited=row.edited,
+    )
+
+
+# --- evaluations ------------------------------------------------------------
+
+
+def build_evaluation(
+    run_id: uuid.UUID, story_id: uuid.UUID | None, stage: str, stage_eval: StageEvaluation
+) -> Evaluation:
+    return Evaluation(
+        run_id=run_id,
+        story_id=story_id,
+        stage=stage,
+        overall_score=stage_eval.overall_score,
+        strengths=list(stage_eval.strengths),
+        weaknesses=list(stage_eval.weaknesses),
+        suggestions=stage_eval.suggestions,
+        scores=[
+            EvaluationScoreRecord(
+                position=position,
+                criterion=score.criterion,
+                score=score.score,
+                reasoning=score.reasoning,
+            )
+            for position, score in enumerate(stage_eval.scores)
+        ],
+    )
+
+
+async def get_scout_evaluation(session: AsyncSession, run_id) -> Evaluation | None:
     return (
         (
             await session.execute(
                 select(Evaluation)
-                .where(Evaluation.story_id == story_id, Evaluation.stage == "research")
+                .where(Evaluation.run_id == run_id, Evaluation.stage == "scout")
                 .order_by(Evaluation.created_at.desc())
-            )
-        )
-        .scalars()
-        .first()
-    )
-
-
-async def get_story_artifact(session: AsyncSession, story_id, kind: str) -> Artifact | None:
-    return (
-        (
-            await session.execute(
-                select(Artifact)
-                .where(Artifact.story_id == story_id, Artifact.kind == kind)
-                .order_by(Artifact.created_at.desc())
             )
         )
         .scalars()
@@ -172,26 +302,5 @@ async def get_story_evaluation(session: AsyncSession, story_id, stage: str) -> E
     )
 
 
-async def upsert_artifact(
-    session: AsyncSession, run_id, story_id, kind: str, file_key: str, content: dict
-) -> Artifact:
-    existing = (
-        (
-            await session.execute(
-                select(Artifact).where(Artifact.story_id == story_id, Artifact.kind == kind)
-            )
-        )
-        .scalars()
-        .first()
-    )
-
-    if existing is not None:
-        existing.content = content
-        existing.file_key = file_key
-
-        return existing
-
-    art = Artifact(run_id=run_id, story_id=story_id, kind=kind, file_key=file_key, content=content)
-    session.add(art)
-    
-    return art
+async def get_research_evaluation(session: AsyncSession, story_id) -> Evaluation | None:
+    return await get_story_evaluation(session, story_id, "research")

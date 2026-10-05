@@ -1,6 +1,8 @@
 import asyncio
+import itertools
 import logging
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import quote_plus
 
 import openai
@@ -9,10 +11,10 @@ from sqlalchemy import select
 
 from backend import repositories as repo
 from backend.db import SessionLocal
-from backend.models import Artifact, Evaluation, Run, Story
-from backend.storage import get_store
+from backend.models import Run, Story
+from backend.statuses import RunStatus, StoryStatus
 from common.config import RESEARCH_CONCURRENCY, SYNTHESIS_CONCURRENCY
-from common.models import AnalysisResult, ResearchBrief
+from common.models import AnalysisResult
 from evaluation.judge import Judge
 from research_agent.agent import ResearchAgent
 from scout_agent.agent import NewsScoutAgent
@@ -105,7 +107,7 @@ async def run_in_thread(fn, *args):
 
 
 async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
-    """Background scout stage: RSS -> agent -> judge -> artifact + story rows.
+    """Background scout stage: RSS -> agent -> judge -> run summary + story rows.
 
     Uses its own DB session (never a request session). Judge failure is
     non-blocking; any other failure sets run.status='failed'.
@@ -117,7 +119,7 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
             return
 
         try:
-            run.status = "scouting"
+            run.status = RunStatus.SCOUTING
             await session.commit()
 
             rss_url = build_rss_url(run.source_kind, run.source_query)
@@ -135,20 +137,10 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
                 raise resolved
 
             report = resolved
-            report_json = report.model_dump(mode="json")
 
-            store = get_store()
-            file_key = f"{run_id}/scout_report.json"
-            await run_in_thread(store.write_json, file_key, report_json)
-            session.add(
-                Artifact(
-                    run_id=run.id,
-                    story_id=None,
-                    kind="scout_report",
-                    file_key=file_key,
-                    content=report_json,
-                )
-            )
+            run.analyzed_articles = report.analyzed_articles
+            run.excluded_articles = list(report.excluded_articles)
+            run.scouted_at = datetime.now(timezone.utc)
 
             if isinstance(stage_eval, BaseException):
                 logger.error(
@@ -157,30 +149,12 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
                     exc_info=stage_eval,
                 )
             else:
-                session.add(
-                    Evaluation(
-                        run_id=run.id,
-                        story_id=None,
-                        stage="scout",
-                        overall_score=stage_eval.overall_score,
-                        scores=[s.model_dump() for s in stage_eval.scores],
-                        strengths=list(stage_eval.strengths),
-                        weaknesses=list(stage_eval.weaknesses),
-                        suggestions=stage_eval.suggestions,
-                    )
-                )
+                session.add(repo.build_evaluation(run.id, None, "scout", stage_eval))
 
             for finding in report.important_findings:
-                session.add(
-                    Story(
-                        run_id=run.id,
-                        finding=finding.model_dump(mode="json"),
-                        selected=False,
-                        status="pending",
-                    )
-                )
+                session.add(Story.from_finding(run.id, finding))
 
-            run.status = "selecting"
+            run.status = RunStatus.SELECTING
             await session.commit()
             logger.info(
                 "scout task complete for run %s: %d stories",
@@ -192,13 +166,13 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
             await session.rollback()
             run = await session.get(Run, uuid.UUID(str(run_id)))
             if run is not None:
-                run.status = "failed"
+                run.status = RunStatus.FAILED
                 run.error = friendly_error(exc)
                 await session.commit()
 
 
 def _make_trace_callback(
-    run_id: str, story_id: str, loop: asyncio.AbstractEventLoop, session_factory=SessionLocal
+    story_id: str, loop: asyncio.AbstractEventLoop, session_factory=SessionLocal
 ):
     """Builds the on_tool_call callback passed into ResearchAgent.research_story.
 
@@ -212,22 +186,14 @@ def _make_trace_callback(
     the write complete before the next tool call runs).
     """
 
+    positions = itertools.count()
+
     def _on_tool_call(entry: dict) -> None:
+        position = next(positions)
+
         async def _write():
             async with session_factory() as session:
-                existing = await repo.get_research_trace_artifact(session, uuid.UUID(story_id))
-                calls = list(existing.content.get("tool_calls", [])) if existing else []
-                calls.append(entry)
-
-                await repo.upsert_artifact(
-                    session,
-                    uuid.UUID(run_id),
-                    uuid.UUID(story_id),
-                    "research_trace",
-                    f"{run_id}/{story_id}/research_trace.json",
-                    {"tool_calls": calls},
-                )
-
+                repo.add_tool_call(session, uuid.UUID(story_id), position, entry)
                 await session.commit()
 
         asyncio.run_coroutine_threadsafe(_write(), loop).result()
@@ -237,7 +203,7 @@ def _make_trace_callback(
 
 async def run_research_task(story_id: str, session_factory=SessionLocal) -> None:
     """Background research stage: agentic tool-calling loop -> brief + trace
-    artifacts -> judge -> story.status transition.
+    rows -> judge -> story.status transition.
 
     Concurrency is bounded by whatever scheduled this coroutine
     (enqueue_research_for_run uses pipeline.enqueue(), which already wraps the
@@ -253,49 +219,32 @@ async def run_research_task(story_id: str, session_factory=SessionLocal) -> None
 
             return
 
-        run_id = str(story.run_id)
-
         try:
-            story.status = "researching"
+            story.status = StoryStatus.RESEARCHING
+            # A retry starts a fresh trace instead of appending to the last attempt's.
+            await repo.clear_tool_calls(session, story.id)
             await session.commit()
 
             finding = AnalysisResult.model_validate(story.finding)
             loop = asyncio.get_running_loop()
-            on_tool_call = _make_trace_callback(run_id, story_id, loop, session_factory)
+            on_tool_call = _make_trace_callback(story_id, loop, session_factory)
             agent = ResearchAgent()
             brief = await run_in_thread(agent.research_story, finding, on_tool_call)
             trace = list(agent.last_trace)
 
-            store = get_store()
-            brief_json = brief.model_dump(mode="json")
-            brief_key = f"{run_id}/{story_id}/research_brief.json"
-            trace_key = f"{run_id}/{story_id}/research_trace.json"
-            trace_json = {"tool_calls": trace}
-            await run_in_thread(store.write_json, brief_key, brief_json)
-            await run_in_thread(store.write_json, trace_key, trace_json)
+            await repo.save_research_brief(session, story.id, brief)
 
-            await repo.upsert_artifact(
-                session, story.run_id, story.id, "research_brief", brief_key, brief_json
-            )
-            await repo.upsert_artifact(
-                session, story.run_id, story.id, "research_trace", trace_key, trace_json
-            )
+            # A re-run replaces the old evaluation along with the brief it judged.
+            previous = await repo.get_research_evaluation(session, story.id)
+            if previous is not None:
+                await session.delete(previous)
 
             try:
                 stage_eval = await run_in_thread(
                     Judge().evaluate_research, brief, finding, trace
                 )
                 session.add(
-                    Evaluation(
-                        run_id=story.run_id,
-                        story_id=story.id,
-                        stage="research",
-                        overall_score=stage_eval.overall_score,
-                        scores=[s.model_dump() for s in stage_eval.scores],
-                        strengths=list(stage_eval.strengths),
-                        weaknesses=list(stage_eval.weaknesses),
-                        suggestions=stage_eval.suggestions,
-                    )
+                    repo.build_evaluation(story.run_id, story.id, "research", stage_eval)
                 )
             except Exception:
                 logger.exception(
@@ -303,14 +252,14 @@ async def run_research_task(story_id: str, session_factory=SessionLocal) -> None
                     story_id,
                 )
 
-            story.status = "research_ready"
+            story.status = StoryStatus.RESEARCH_READY
             await session.commit()
         except Exception as exc:
             logger.exception("research task failed for story %s", story_id)
             await session.rollback()
             story = await session.get(Story, uuid.UUID(str(story_id)))
             if story is not None:
-                story.status = "failed"
+                story.status = StoryStatus.FAILED
                 story.error = friendly_error(exc)
                 await recompute_run_status(session, story.run_id)
                 await session.commit()
@@ -330,19 +279,23 @@ async def enqueue_research_for_run(session, run_id) -> None:
             select(Story).where(
                 Story.run_id == run.id,
                 Story.selected.is_(True),
-                Story.status == "pending",
+                Story.status == StoryStatus.PENDING,
             )
         )
     ).scalars().all()
 
-    run.status = "in_progress"
+    run.status = RunStatus.IN_PROGRESS
     await session.commit()
 
     for story in stories:
         enqueue(run_research_task(str(story.id)))
 
 
-_FINISHED_STORY_STATUSES = ("approved", "rejected", "failed")
+_FINISHED_STORY_STATUSES = (
+    StoryStatus.APPROVED,
+    StoryStatus.REJECTED,
+    StoryStatus.FAILED,
+)
 
 
 async def recompute_run_status(session, run_id) -> None:
@@ -352,7 +305,7 @@ async def recompute_run_status(session, run_id) -> None:
     `in_progress`. The caller commits.
     """
     run = await session.get(Run, run_id)
-    if run is None or run.status != "in_progress":
+    if run is None or run.status != RunStatus.IN_PROGRESS:
         return
 
     statuses = (
@@ -362,11 +315,11 @@ async def recompute_run_status(session, run_id) -> None:
     ).scalars().all()
 
     if statuses and all(s in _FINISHED_STORY_STATUSES for s in statuses):
-        run.status = "done"
+        run.status = RunStatus.DONE
 
 
 async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> None:
-    """Background synthesis stage: research brief -> draft artifact -> judge ->
+    """Background synthesis stage: research brief -> draft -> judge ->
     `draft_ready`. Concurrency is bounded by `enqueue()`, as for research."""
 
     async with session_factory() as session:
@@ -376,24 +329,16 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
 
             return
 
-        run_id = str(story.run_id)
-
         try:
-            brief_artifact = await repo.get_research_artifact(session, story.id)
-            if brief_artifact is None:
+            brief = await repo.get_research_brief(session, story.id)
+            if brief is None:
                 raise RuntimeError("There is no research brief to write from.")
 
-            brief = ResearchBrief.model_validate(brief_artifact.content)
             finding = AnalysisResult.model_validate(story.finding)
 
             draft = await run_in_thread(SynthesisAgent().synthesize, brief, finding)
 
-            draft_key = f"{run_id}/{story_id}/article_draft.json"
-            draft_json = draft.model_dump(mode="json")
-            await run_in_thread(get_store().write_json, draft_key, draft_json)
-            await repo.upsert_artifact(
-                session, story.run_id, story.id, "article_draft", draft_key, draft_json
-            )
+            await repo.save_article_draft(session, story.id, draft)
 
             # A re-synthesis replaces the draft, so its old score must not linger.
             previous = await repo.get_story_evaluation(session, story.id, "draft")
@@ -403,16 +348,7 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
             try:
                 stage_eval = await run_in_thread(Judge().evaluate_draft, draft, brief)
                 session.add(
-                    Evaluation(
-                        run_id=story.run_id,
-                        story_id=story.id,
-                        stage="draft",
-                        overall_score=stage_eval.overall_score,
-                        scores=[s.model_dump() for s in stage_eval.scores],
-                        strengths=list(stage_eval.strengths),
-                        weaknesses=list(stage_eval.weaknesses),
-                        suggestions=stage_eval.suggestions,
-                    )
+                    repo.build_evaluation(story.run_id, story.id, "draft", stage_eval)
                 )
             except Exception:
                 logger.exception(
@@ -420,14 +356,14 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
                     story_id,
                 )
 
-            story.status = "draft_ready"
+            story.status = StoryStatus.DRAFT_READY
             await session.commit()
         except Exception as exc:
             logger.exception("synthesis task failed for story %s", story_id)
             await session.rollback()
             story = await session.get(Story, uuid.UUID(str(story_id)))
             if story is not None:
-                story.status = "failed"
+                story.status = StoryStatus.FAILED
                 story.error = friendly_error(exc)
                 await recompute_run_status(session, story.run_id)
                 await session.commit()
@@ -443,12 +379,16 @@ async def reconcile_orphans(session_factory=SessionLocal) -> None:
     async with session_factory() as session:
         orphans = (
             await session.execute(
-                select(Story).where(Story.status.in_(["researching", "synthesizing"]))
+                select(Story).where(
+                    Story.status.in_(
+                        [StoryStatus.RESEARCHING, StoryStatus.SYNTHESIZING]
+                    )
+                )
             )
         ).scalars().all()
 
         for story in orphans:
-            story.status = "failed"
+            story.status = StoryStatus.FAILED
             story.error = "interrupted by restart"
 
         await session.commit()

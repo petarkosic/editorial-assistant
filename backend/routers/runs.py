@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend import pipeline
 from backend import repositories as repo
 from backend.db import get_session
-from backend.models import Evaluation, Story
+from backend.models import Story
+from backend.statuses import RunStatus, StoryStatus
 from backend.schemas import (
     CreateRunRequest,
     EvaluationOut,
@@ -17,8 +18,7 @@ from backend.schemas import (
     StoryOut,
     UpdateDraftRequest,
 )
-from backend.storage import get_store
-from common.models import AnalysisResult, ArticleDraft, ResearchBrief
+from common.models import AnalysisResult
 from evaluation.judge import Judge
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -66,17 +66,8 @@ async def list_runs(
     return [_summary(run, count) for run, count in rows]
 
 
-@router.get("/{run_id}", response_model=RunDetail)
-async def get_run(
-    run_id: str,
-    session: AsyncSession = Depends(get_session),
-):
-    run = await repo.get_run(session, _parse_uuid(run_id))
-    if run is None:
-        raise HTTPException(status_code=404, detail="run not found")
-
+async def _run_detail(session, run) -> RunDetail:
     stories = await repo.get_stories_for_run(session, run.id)
-    artifact = await repo.get_scout_artifact(session, run.id)
     evaluation = await repo.get_scout_evaluation(session, run.id)
 
     return RunDetail(
@@ -86,29 +77,26 @@ async def get_run(
         source_query=run.source_query,
         error=run.error,
         created_at=run.created_at,
-        stories=[
-            StoryOut(
-                id=str(s.id),
-                status=s.status,
-                selected=s.selected,
-                finding=s.finding,
-            )
-            for s in stories
-        ],
-        scout_report=artifact.content if artifact is not None else None,
+        stories=[StoryOut.model_validate(s, from_attributes=True) for s in stories],
+        scout_report=repo.scout_report_dict(run, stories),
         scout_evaluation=(
-            EvaluationOut(
-                stage=evaluation.stage,
-                overall_score=float(evaluation.overall_score),
-                scores=list(evaluation.scores),
-                strengths=list(evaluation.strengths),
-                weaknesses=list(evaluation.weaknesses),
-                suggestions=evaluation.suggestions,
-            )
+            EvaluationOut.model_validate(evaluation, from_attributes=True)
             if evaluation is not None
             else None
         ),
     )
+
+
+@router.get("/{run_id}", response_model=RunDetail)
+async def get_run(
+    run_id: str,
+    session: AsyncSession = Depends(get_session),
+):
+    run = await repo.get_run(session, _parse_uuid(run_id))
+    if run is None:
+        raise HTTPException(status_code=404, detail="run not found")
+
+    return await _run_detail(session, run)
 
 
 @router.delete("/{run_id}", status_code=204)
@@ -119,8 +107,6 @@ async def delete_run(
     run = await repo.get_run(session, _parse_uuid(run_id))
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
-
-    get_store().delete_prefix(f"{run.id}/")
 
     await repo.delete_run(session, run)
 
@@ -145,10 +131,10 @@ async def _load_story_or_404(session, run_id: str, story_id: str) -> Story:
 
 
 async def _story_detail_response(session, story: Story) -> StoryDetail:
-    brief_artifact = await repo.get_research_artifact(session, story.id)
-    trace_artifact = await repo.get_research_trace_artifact(session, story.id)
+    brief = await repo.get_research_brief(session, story.id)
+    tool_calls = await repo.get_tool_calls(session, story.id)
     research_eval = await repo.get_research_evaluation(session, story.id)
-    draft_artifact = await repo.get_story_artifact(session, story.id, "article_draft")
+    draft = await repo.get_article_draft(session, story.id)
     draft_eval = await repo.get_story_evaluation(session, story.id, "draft")
 
     return StoryDetail(
@@ -158,13 +144,13 @@ async def _story_detail_response(session, story: Story) -> StoryDetail:
         finding=story.finding,
         selected=story.selected,
         error=story.error,
-        research_brief=brief_artifact.content if brief_artifact else None,
-        research_trace=trace_artifact.content if trace_artifact else None,
+        research_brief=brief.model_dump(mode="json") if brief else None,
+        research_trace={"tool_calls": tool_calls} if tool_calls else None,
         research_evaluation=(
             EvaluationOut.model_validate(research_eval, from_attributes=True)
             if research_eval else None
         ),
-        article_draft=draft_artifact.content if draft_artifact else None,
+        article_draft=draft.model_dump(mode="json") if draft else None,
         draft_evaluation=(
             EvaluationOut.model_validate(draft_eval, from_attributes=True)
             if draft_eval else None
@@ -186,7 +172,7 @@ async def select_stories(
     run = await repo.get_run(session, run_uuid)
     if run is None:
         raise HTTPException(404, detail="run not found")
-    if run.status not in ("selecting", "in_progress", "done"):
+    if run.status not in (RunStatus.SELECTING, RunStatus.IN_PROGRESS, RunStatus.DONE):
         raise HTTPException(409, detail=f"cannot select stories while run is {run.status!r}")
 
     try:
@@ -199,19 +185,7 @@ async def select_stories(
 
     await pipeline.enqueue_research_for_run(session, run_id)
 
-    stories = await repo.get_stories_for_run(session, run.id)
-    scout_art = await repo.get_scout_artifact(session, run.id)
-    scout_eval = await repo.get_scout_evaluation(session, run.id)
-
-    return RunDetail(
-        id=str(run.id), status=run.status, source_kind=run.source_kind,
-        source_query=run.source_query, error=run.error, created_at=run.created_at,
-        stories=[StoryOut.model_validate(s, from_attributes=True) for s in stories],
-        scout_report=scout_art.content if scout_art else None,
-        scout_evaluation=(
-            EvaluationOut.model_validate(scout_eval, from_attributes=True) if scout_eval else None
-        ),
-    )
+    return await _run_detail(session, run)
 
 
 @router.get("/{run_id}/stories/{story_id}", response_model=StoryDetail)
@@ -229,13 +203,13 @@ async def approve_story(
 ):
     story = await _load_story_or_404(session, run_id, story_id)
 
-    if story.status == "research_ready":
-        story.status = "synthesizing"
+    if story.status == StoryStatus.RESEARCH_READY:
+        story.status = StoryStatus.SYNTHESIZING
         await session.commit()
 
         pipeline.enqueue_synthesis_for_story(str(story.id))
-    elif story.status == "draft_ready":
-        story.status = "approved"
+    elif story.status == StoryStatus.DRAFT_READY:
+        story.status = StoryStatus.APPROVED
         await pipeline.recompute_run_status(session, story.run_id)
         await session.commit()
     else:
@@ -249,9 +223,9 @@ async def reject_story(
     run_id: str, story_id: str, session: AsyncSession = Depends(get_session)
 ):
     story = await _load_story_or_404(session, run_id, story_id)
-    if story.status not in ("research_ready", "draft_ready"):
+    if story.status not in (StoryStatus.RESEARCH_READY, StoryStatus.DRAFT_READY):
         raise HTTPException(409, detail=f"cannot reject a story in status {story.status!r}")
-    story.status = "rejected"
+    story.status = StoryStatus.REJECTED
     await pipeline.recompute_run_status(session, story.run_id)
 
     await session.commit()
@@ -265,15 +239,17 @@ async def reconsider_story(
 ):
     """Undo a rejection: back to the stage it was rejected at."""
     story = await _load_story_or_404(session, run_id, story_id)
-    if story.status != "rejected":
+    if story.status != StoryStatus.REJECTED:
         raise HTTPException(409, detail=f"cannot reconsider a story in status {story.status!r}")
 
-    draft_artifact = await repo.get_story_artifact(session, story.id, "article_draft")
-    story.status = "draft_ready" if draft_artifact is not None else "research_ready"
+    draft = await repo.get_article_draft(session, story.id)
+    story.status = (
+        StoryStatus.DRAFT_READY if draft is not None else StoryStatus.RESEARCH_READY
+    )
 
     run = await repo.get_run(session, story.run_id)
-    if run is not None and run.status == "done":
-        run.status = "in_progress"
+    if run is not None and run.status == RunStatus.DONE:
+        run.status = RunStatus.IN_PROGRESS
 
     await session.commit()
 
@@ -285,21 +261,21 @@ async def retry_story(
     run_id: str, story_id: str, session: AsyncSession = Depends(get_session)
 ):
     story = await _load_story_or_404(session, run_id, story_id)
-    if story.status != "failed":
+    if story.status != StoryStatus.FAILED:
         raise HTTPException(409, detail=f"cannot retry a story in status {story.status!r}")
 
     story.error = None
     run = await repo.get_run(session, story.run_id)
-    if run is not None and run.status == "done":
-        run.status = "in_progress"
+    if run is not None and run.status == RunStatus.DONE:
+        run.status = RunStatus.IN_PROGRESS
 
     # A story that already has a brief failed while writing: put it back at the
     # approval step rather than silently re-running synthesis without a click.
-    if await repo.get_research_artifact(session, story.id) is not None:
-        story.status = "research_ready"
+    if await repo.get_research_brief(session, story.id) is not None:
+        story.status = StoryStatus.RESEARCH_READY
         await session.commit()
     else:
-        story.status = "researching"
+        story.status = StoryStatus.RESEARCHING
         await session.commit()
 
         pipeline.enqueue(pipeline.run_research_task(str(story.id)))
@@ -312,17 +288,15 @@ async def evaluate_story(
     run_id: str, story_id: str, session: AsyncSession = Depends(get_session)
 ):
     story = await _load_story_or_404(session, run_id, story_id)
-    if story.status != "research_ready":
+    if story.status != StoryStatus.RESEARCH_READY:
         raise HTTPException(409, detail=f"cannot evaluate a story in status {story.status!r}")
 
-    brief_artifact = await repo.get_research_artifact(session, story.id)
-    if brief_artifact is None:
+    brief = await repo.get_research_brief(session, story.id)
+    if brief is None:
         raise HTTPException(409, detail="no research brief to evaluate yet")
 
     finding = AnalysisResult.model_validate(story.finding)
-    brief = ResearchBrief.model_validate(brief_artifact.content)
-    trace_artifact = await repo.get_research_trace_artifact(session, story.id)
-    trace = trace_artifact.content.get("tool_calls") if trace_artifact else None
+    trace = await repo.get_tool_calls(session, story.id) or None
 
     stage_eval = await pipeline.run_in_thread(
         Judge().evaluate_research, brief, finding, trace
@@ -333,15 +307,7 @@ async def evaluate_story(
         await session.delete(existing)
         await session.flush()
 
-    session.add(
-        Evaluation(
-            run_id=story.run_id, story_id=story.id, stage="research",
-            overall_score=stage_eval.overall_score,
-            scores=[s.model_dump() for s in stage_eval.scores],
-            strengths=list(stage_eval.strengths), weaknesses=list(stage_eval.weaknesses),
-            suggestions=stage_eval.suggestions,
-        )
-    )
+    session.add(repo.build_evaluation(story.run_id, story.id, "research", stage_eval))
 
     await session.commit()
 
@@ -356,15 +322,14 @@ async def update_draft(
     session: AsyncSession = Depends(get_session),
 ):
     story = await _load_story_or_404(session, run_id, story_id)
-    if story.status != "draft_ready":
+    if story.status != StoryStatus.DRAFT_READY:
         raise HTTPException(409, detail=f"cannot edit a draft while the story is {story.status!r}")
 
-    draft_artifact = await repo.get_story_artifact(session, story.id, "article_draft")
-    brief_artifact = await repo.get_research_artifact(session, story.id)
-    if draft_artifact is None or brief_artifact is None:
+    draft = await repo.get_article_draft(session, story.id)
+    brief = await repo.get_research_brief(session, story.id)
+    if draft is None or brief is None:
         raise HTTPException(409, detail="there is no draft to edit yet")
 
-    brief = ResearchBrief.model_validate(brief_artifact.content)
     readable = {s.url for s in brief.sources if s.fetch_status == "ok"}
     unknown = [url for url in body.sources_cited if url not in readable]
     if unknown:
@@ -374,15 +339,8 @@ async def update_draft(
             + ", ".join(unknown),
         )
 
-    updated = ArticleDraft.model_validate(draft_artifact.content).model_copy(
-        update={**body.model_dump(), "edited": True}
-    )
-    updated_json = updated.model_dump(mode="json")
-
-    await pipeline.run_in_thread(get_store().write_json, draft_artifact.file_key, updated_json)
-    await repo.upsert_artifact(
-        session, story.run_id, story.id, "article_draft", draft_artifact.file_key, updated_json
-    )
+    updated = draft.model_copy(update={**body.model_dump(), "edited": True})
+    await repo.save_article_draft(session, story.id, updated)
     await session.commit()
 
     return await _story_detail_response(session, story)
