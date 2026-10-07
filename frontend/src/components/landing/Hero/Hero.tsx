@@ -1,7 +1,7 @@
 import { Container } from '../Container/Container';
 import { HeroPeek } from '../HeroPeek/HeroPeek';
 import { ArrowIcon } from '../icons';
-import { LinkButton } from '../LinkButton/LinkButton';
+import { LinkButton } from '../../LinkButton/LinkButton';
 import { Eyebrow } from '../SectionHeading/SectionHeading';
 import styles from './Hero.module.css';
 

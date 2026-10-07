@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { BrandMark } from '../../ui';
+import { BrandMark } from '../ui';
 import styles from './BrandLink.module.css';
 
 export function BrandLink() {

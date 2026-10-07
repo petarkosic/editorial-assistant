@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter } from 'react-router';
 import App from '../App';
 import { AppShell } from '../components/AppShell/AppShell';
 import { PageLoader } from '../components/PageLoader/PageLoader';
@@ -8,6 +8,7 @@ import { RunsLayout } from '../components/runs/RunsLayout/RunsLayout';
 const LandingPage = lazy(() => import('../pages/LandingPage/LandingPage'));
 const RunsIndexPage = lazy(() => import('../pages/RunsIndexPage/RunsIndexPage'));
 const RunDetailPage = lazy(() => import('../pages/RunDetailPage/RunDetailPage'));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 
 const withSuspense = (node: ReactNode) => (
 	<Suspense fallback={<PageLoader />}>{node}</Suspense>
@@ -31,7 +32,7 @@ const router = createBrowserRouter([
 					},
 				],
 			},
-			{ path: '*', element: <Navigate to='/' replace /> },
+			{ path: '*', element: withSuspense(<NotFoundPage />) },
 		],
 	},
 ]);

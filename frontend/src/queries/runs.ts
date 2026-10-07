@@ -16,6 +16,7 @@ import {
 	type StoryDetail,
 	type UpdateDraftBody,
 } from '../api/runs';
+import { ApiError } from '../api/types';
 
 export const runKeys = {
 	all: ['runs'] as const,
@@ -51,6 +52,9 @@ export function useRun(id: string | undefined) {
 		queryKey: runKeys.detail(id ?? ''),
 		queryFn: () => getRun(id as string),
 		enabled: Boolean(id),
+		// A missing run won't appear on a retry, so don't delay the not-found view.
+		retry: (failureCount, error) =>
+			!(error instanceof ApiError && error.status === 404) && failureCount < 1,
 		refetchInterval: (query) =>
 			pollWhileActive(query.state.data as RunDetail | undefined),
 	});

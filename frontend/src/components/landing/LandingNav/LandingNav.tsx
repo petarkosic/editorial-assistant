@@ -1,6 +1,6 @@
-import { BrandLink } from '../BrandLink/BrandLink';
+import { BrandLink } from '../../BrandLink/BrandLink';
 import { Container } from '../Container/Container';
-import { LinkButton } from '../LinkButton/LinkButton';
+import { LinkButton } from '../../LinkButton/LinkButton';
 import styles from './LandingNav.module.css';
 
 export function LandingNav() {

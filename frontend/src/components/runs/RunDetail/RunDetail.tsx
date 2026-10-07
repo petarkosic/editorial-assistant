@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { ApiError } from '../../../api/types';
 import { useDeleteRun, useRun, useSelectStories } from '../../../queries/runs';
+import { NotFound } from '../../NotFound/NotFound';
 import { Badge, Button, Dialog, ProgressLine } from '../../ui';
 import { SCOUTING_MESSAGES } from '../../../lib/progressMessages';
 import { findingTitle, runLabel, scoreTone, statusTone } from '../run-helpers';
@@ -13,7 +15,7 @@ export function RunDetail() {
 }
 
 function RunDetailForRun({ id }: { id: string | undefined }) {
-	const { data: run, isLoading, isError } = useRun(id);
+	const { data: run, isLoading, error } = useRun(id);
 	const deleteRun = useDeleteRun();
 	const selectStories = useSelectStories(id!);
 	const navigate = useNavigate();
@@ -32,7 +34,11 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 				Loading run…
 			</p>
 		);
-	if (isError || !run)
+	// Only when there is no run to show: a refetch that fails (or 404s right after
+	// this run was deleted) keeps the last good data on screen.
+	if (!run && error instanceof ApiError && error.status === 404)
+		return <NotFound compact />;
+	if (!run)
 		return (
 			<p role='alert' className={styles.status}>
 				Could not load this run.

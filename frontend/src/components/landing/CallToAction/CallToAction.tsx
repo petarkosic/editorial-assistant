@@ -1,6 +1,6 @@
 import { Container } from '../Container/Container';
 import { ArrowIcon } from '../icons';
-import { LinkButton } from '../LinkButton/LinkButton';
+import { LinkButton } from '../../LinkButton/LinkButton';
 import styles from './CallToAction.module.css';
 
 export function CallToAction() {

@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { BrandLink } from '../BrandLink/BrandLink';
+import { BrandLink } from '../../BrandLink/BrandLink';
 import { Container } from '../Container/Container';
 import styles from './LandingFooter.module.css';
 
