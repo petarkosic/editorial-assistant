@@ -14,11 +14,9 @@ import {
 	useSelectStories,
 	useStory,
 } from '../../../queries/runs';
-import {
-	RESEARCHING_MESSAGES,
-	SYNTHESIZING_MESSAGES,
-} from '../../../lib/progressMessages';
+import { SYNTHESIZING_MESSAGES } from '../../../lib/progressMessages';
 import { DraftSection } from '../DraftSection/DraftSection';
+import { ResearchTrail } from '../ResearchTrail/ResearchTrail';
 import { findingTitle, scoreTone } from '../run-helpers';
 import styles from './StoryPanel.module.css';
 
@@ -78,6 +76,7 @@ export function StoryPanel({
 	}
 
 	const stepper = stepperFor(story);
+	const toolCalls = story.research_trace?.tool_calls ?? [];
 
 	return (
 		<div className={styles.panel}>
@@ -127,7 +126,7 @@ export function StoryPanel({
 			)}
 
 			{story.status === 'researching' && (
-				<ProgressLine messages={RESEARCHING_MESSAGES} />
+				<ResearchTrail toolCalls={toolCalls} live />
 			)}
 
 			{story.status === 'failed' && (
@@ -201,6 +200,8 @@ export function StoryPanel({
 							</div>
 						))}
 					</section>
+
+					<ResearchTrail toolCalls={toolCalls} />
 
 					{story.research_evaluation && (
 						<section>

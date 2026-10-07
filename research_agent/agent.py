@@ -67,7 +67,7 @@ _FINISH_TOOL_CHOICE = {"type": "function", "function": {"name": "finish_research
 # from RESEARCH_MAX_TOOL_CALLS) so it costs at most this many extra LLM
 # calls, and if it doesn't finish in time we just keep the original brief
 # rather than spending another call to force it.
-_FOLLOWUP_MAX_TURNS = 2
+_FOLLOWUP_MAX_TURNS = 4
 _FOLLOWUP_MAX_QUESTIONS = 2
 
 # Tools that do network I/O and are safe to run side by side within one turn.
@@ -218,11 +218,16 @@ class ResearchAgent:
                         + "\n".join(f"- {q}" for q in to_resolve)
                         + f"\n\nYou have at most {_FOLLOWUP_MAX_TURNS} more tool-call "
                         "turns. Use search/fetch to try to resolve as many of them as "
-                        "you reasonably can, then call finish_research again with the "
-                        "FULL updated brief: move any question you resolved into "
-                        "key_facts (citing what you found), and leave any still-"
-                        "unresolved ones in open_questions. If none of them turn up "
-                        "anything new, just call finish_research again unchanged."
+                        "you reasonably can. A search snippet alone does NOT resolve "
+                        "a question: after a search turns up a promising result, you "
+                        "must `fetch` that URL (only URLs that appeared in search "
+                        "results) and read it before treating the question as "
+                        "answered. Then call finish_research again with the FULL "
+                        "updated brief: move any question you resolved from fetched "
+                        "text into key_facts (citing what you found), and leave any "
+                        "still-unresolved ones in open_questions. If none of them "
+                        "turn up anything new, just call finish_research again "
+                        "unchanged."
                     ),
                 }
             )
