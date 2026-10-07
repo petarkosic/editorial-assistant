@@ -1,0 +1,14 @@
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.chip {
+	padding: 3px 10px;
+	border-radius: var(--radius-pill);
+	background: var(--color-info-bg);
+	color: var(--color-info);
+	font-size: var(--font-size-xs);
+	font-weight: 600;
+}

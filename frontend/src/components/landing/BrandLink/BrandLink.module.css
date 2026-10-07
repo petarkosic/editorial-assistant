@@ -1,0 +1,23 @@
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--color-text);
+}
+
+.brand:hover {
+	color: var(--color-text);
+}
+
+.name {
+	font-family: var(--font-display);
+	font-weight: 600;
+	font-size: var(--font-size-lg);
+	white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+	.name {
+		font-size: var(--font-size-md);
+	}
+}

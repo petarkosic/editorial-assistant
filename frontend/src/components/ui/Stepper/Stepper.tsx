@@ -10,9 +10,11 @@ export interface StepperProps {
   currentStepId: string;
   /** 'success': every step is done. 'danger': the current step failed or was rejected. */
   outcome?: 'success' | 'danger';
+  /** When set, each step becomes a button that reports the id it was clicked on. */
+  onStepClick?: (stepId: string) => void;
 }
 
-export function Stepper({ steps, currentStepId, outcome }: StepperProps) {
+export function Stepper({ steps, currentStepId, outcome, onStepClick }: StepperProps) {
   const currentIndex = steps.findIndex((s) => s.id === currentStepId);
   return (
     <ol className={styles.list}>
@@ -21,6 +23,14 @@ export function Stepper({ steps, currentStepId, outcome }: StepperProps) {
         const isComplete =
           outcome === 'success' || (currentIndex >= 0 && index < currentIndex);
         const isFailed = outcome === 'danger' && isCurrent;
+        const content = (
+          <>
+            <span className={styles.dot} aria-hidden="true">
+              {isComplete ? '✓' : isFailed ? '✕' : index + 1}
+            </span>
+            {step.label}
+          </>
+        );
         return (
           <li
             key={step.id}
@@ -29,10 +39,17 @@ export function Stepper({ steps, currentStepId, outcome }: StepperProps) {
             data-complete={isComplete ? 'true' : undefined}
             data-outcome={outcome === 'success' ? 'success' : isFailed ? 'danger' : undefined}
           >
-            <span className={styles.dot} aria-hidden="true">
-              {isComplete ? '✓' : isFailed ? '✕' : index + 1}
-            </span>
-            {step.label}
+            {onStepClick ? (
+              <button
+                type="button"
+                className={styles.stepButton}
+                onClick={() => onStepClick(step.id)}
+              >
+                {content}
+              </button>
+            ) : (
+              content
+            )}
           </li>
         );
       })}

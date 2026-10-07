@@ -1,0 +1,41 @@
+.section {
+	padding-bottom: 88px;
+}
+
+.cta {
+	background: var(--color-ink);
+	color: var(--color-bg);
+	border-radius: 20px;
+	padding: 64px 48px;
+	text-align: center;
+}
+
+.title {
+	font-size: 38px;
+	line-height: 1.15;
+	margin-bottom: 14px;
+}
+
+.text {
+	margin: 0 0 28px;
+	color: #c9c4b8;
+}
+
+@media (max-width: 600px) {
+	.section {
+		padding-bottom: var(--space-6);
+	}
+
+	.cta {
+		padding: 36px 24px;
+		border-radius: 18px;
+	}
+
+	.title {
+		font-size: 26px;
+	}
+
+	.cta a {
+		width: 100%;
+	}
+}

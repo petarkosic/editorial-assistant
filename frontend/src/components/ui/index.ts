@@ -2,6 +2,7 @@ export { Button } from './Button/Button';
 export type { ButtonProps } from './Button/Button';
 export { Field } from './Field/Field';
 export type { FieldProps } from './Field/Field';
+export { BrandMark } from './BrandMark/BrandMark';
 export { Badge } from './Badge/Badge';
 export type { BadgeProps } from './Badge/Badge';
 export { Dialog } from './Dialog/Dialog';

@@ -1,0 +1,27 @@
+.nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: 72px;
+}
+
+.links {
+	display: flex;
+	align-items: center;
+	gap: 28px;
+}
+
+.anchor {
+	font-size: 14px;
+	color: var(--color-text-muted);
+}
+
+@media (max-width: 600px) {
+	.nav {
+		height: 60px;
+	}
+
+	.anchor {
+		display: none;
+	}
+}

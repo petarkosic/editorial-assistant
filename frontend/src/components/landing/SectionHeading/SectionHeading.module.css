@@ -1,0 +1,22 @@
+.eyebrow {
+	margin: 0 0 var(--space-3);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-bold);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: #b4522f;
+}
+
+.title {
+	font-size: 38px;
+	line-height: 1.15;
+	max-width: 620px;
+	margin-bottom: var(--space-7);
+}
+
+@media (max-width: 600px) {
+	.title {
+		font-size: 28px;
+		margin-bottom: 28px;
+	}
+}
