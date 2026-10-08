@@ -94,6 +94,22 @@ class Story(Base):
         String, nullable=False, default=StoryStatus.PENDING
     )
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # When each stage actually ran, so the UI can show how long it took (or is
+    # taking). A finish time is set on success and on failure alike.
+    research_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    research_finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    synthesis_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    synthesis_finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

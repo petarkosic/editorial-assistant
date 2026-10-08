@@ -99,6 +99,10 @@ def _spawn(coro) -> asyncio.Task:
     return task
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 async def run_in_thread(fn, *args):
     """Run a synchronous callable in the default thread pool."""
     loop = asyncio.get_running_loop()
@@ -221,6 +225,9 @@ async def run_research_task(story_id: str, session_factory=SessionLocal) -> None
 
         try:
             story.status = StoryStatus.RESEARCHING
+            # Committed below with the status, so the UI's timer can start now.
+            story.research_started_at = _now()
+            story.research_finished_at = None
             # A retry starts a fresh trace instead of appending to the last attempt's.
             await repo.clear_tool_calls(session, story.id)
             await session.commit()
@@ -253,12 +260,14 @@ async def run_research_task(story_id: str, session_factory=SessionLocal) -> None
                 )
 
             story.status = StoryStatus.RESEARCH_READY
+            story.research_finished_at = _now()
             await session.commit()
         except Exception as exc:
             logger.exception("research task failed for story %s", story_id)
             await session.rollback()
             story = await session.get(Story, uuid.UUID(str(story_id)))
             if story is not None:
+                story.research_finished_at = _now()
                 story.status = StoryStatus.FAILED
                 story.error = friendly_error(exc)
                 await recompute_run_status(session, story.run_id)
@@ -330,6 +339,10 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
             return
 
         try:
+            story.synthesis_started_at = _now()
+            story.synthesis_finished_at = None
+            await session.commit()
+
             brief = await repo.get_research_brief(session, story.id)
             if brief is None:
                 raise RuntimeError("There is no research brief to write from.")
@@ -357,12 +370,14 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
                 )
 
             story.status = StoryStatus.DRAFT_READY
+            story.synthesis_finished_at = _now()
             await session.commit()
         except Exception as exc:
             logger.exception("synthesis task failed for story %s", story_id)
             await session.rollback()
             story = await session.get(Story, uuid.UUID(str(story_id)))
             if story is not None:
+                story.synthesis_finished_at = _now()
                 story.status = StoryStatus.FAILED
                 story.error = friendly_error(exc)
                 await recompute_run_status(session, story.run_id)
@@ -388,6 +403,12 @@ async def reconcile_orphans(session_factory=SessionLocal) -> None:
         ).scalars().all()
 
         for story in orphans:
+            # Stop the clock too, or its timer would keep counting after a restart.
+            if story.status == StoryStatus.RESEARCHING:
+                story.research_finished_at = _now()
+            else:
+                story.synthesis_finished_at = _now()
+
             story.status = StoryStatus.FAILED
             story.error = "interrupted by restart"
 

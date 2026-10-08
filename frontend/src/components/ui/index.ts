@@ -14,5 +14,7 @@ export type { StepperStep, StepperProps } from './Stepper/Stepper';
 export { ToastProvider, useToast } from './Toast/ToastProvider';
 export { DropdownMenu } from './DropdownMenu/DropdownMenu';
 export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu/DropdownMenu';
+export { ElapsedTime } from './ElapsedTime/ElapsedTime';
+export type { ElapsedTimeProps } from './ElapsedTime/ElapsedTime';
 export { ProgressLine } from './ProgressLine/ProgressLine';
 export type { ProgressLineProps } from './ProgressLine/ProgressLine';

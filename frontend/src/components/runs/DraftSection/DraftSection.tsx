@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ArticleDraft, StoryDetail } from '../../../api/runs';
-import { Badge, Button } from '../../ui';
+import { Badge, Button, ElapsedTime } from '../../ui';
 import { downloadMarkdown } from '../../../lib/draftMarkdown';
 import {
 	useApproveStory,
@@ -52,6 +52,7 @@ export function DraftSection({
 				<h3 className={styles.label}>Draft</h3>
 				{draft.edited ? <Badge tone='info'>Edited</Badge> : null}
 				{isApproved ? <Badge tone='success'>Approved</Badge> : null}
+				<ElapsedTime prefix='Written in' seconds={story.synthesis_seconds} />
 			</div>
 
 			{editing ? (

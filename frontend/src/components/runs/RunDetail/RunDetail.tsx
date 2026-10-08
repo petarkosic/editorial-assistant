@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../api/types';
 import { useDeleteRun, useRun, useSelectStories } from '../../../queries/runs';
 import { NotFound } from '../../NotFound/NotFound';
-import { Badge, Button, Dialog, ProgressLine } from '../../ui';
+import { Badge, Button, Dialog, ElapsedTime, ProgressLine } from '../../ui';
+import { formatDuration } from '../../../lib/formatDuration';
 import { SCOUTING_MESSAGES } from '../../../lib/progressMessages';
 import { findingTitle, runLabel, scoreTone, statusTone } from '../run-helpers';
 import { StoryPanel } from '../StoryPanel/StoryPanel';
@@ -15,7 +16,7 @@ export function RunDetail() {
 }
 
 function RunDetailForRun({ id }: { id: string | undefined }) {
-	const { data: run, isLoading, error } = useRun(id);
+	const { data: run, isLoading, error, dataUpdatedAt } = useRun(id);
 	const deleteRun = useDeleteRun();
 	const selectStories = useSelectStories(id!);
 	const navigate = useNavigate();
@@ -89,7 +90,16 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 
 			{run.status === 'scouting' ? (
 				<div className={styles.status}>
-					<ProgressLine messages={SCOUTING_MESSAGES} />
+					<ProgressLine
+						messages={SCOUTING_MESSAGES}
+						trailing={
+							<ElapsedTime
+								seconds={run.scout_seconds}
+								running
+								since={dataUpdatedAt}
+							/>
+						}
+					/>
 				</div>
 			) : null}
 			{run.status === 'failed' && run.error ? (
@@ -102,6 +112,9 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 				<p className={styles.summary}>
 					Analysed {analysed} {analysed === 1 ? 'article' : 'articles'} ·{' '}
 					{found} {found === 1 ? 'story' : 'stories'} found
+					{run.status !== 'scouting' && run.scout_seconds != null
+						? ` · Scouted in ${formatDuration(run.scout_seconds)}`
+						: null}
 				</p>
 			)}
 

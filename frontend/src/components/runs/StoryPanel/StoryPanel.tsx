@@ -3,6 +3,7 @@ import type { StoryDetail } from '../../../api/runs';
 import {
 	Badge,
 	Button,
+	ElapsedTime,
 	ProgressLine,
 	Stepper,
 	type StepperStep,
@@ -64,7 +65,7 @@ export function StoryPanel({
 	storyId: string;
 	onDirtyChange?: (dirty: boolean) => void;
 }) {
-	const { data: story, isLoading } = useStory(runId, storyId);
+	const { data: story, isLoading, dataUpdatedAt } = useStory(runId, storyId);
 	const approve = useApproveStory(runId, storyId);
 	const retry = useRetryStory(runId, storyId);
 	const reconsider = useReconsiderStory(runId, storyId);
@@ -126,12 +127,27 @@ export function StoryPanel({
 			)}
 
 			{story.status === 'researching' && (
-				<ResearchTrail toolCalls={toolCalls} live />
+				<ResearchTrail
+					toolCalls={toolCalls}
+					live
+					seconds={story.research_seconds}
+					since={dataUpdatedAt}
+				/>
 			)}
 
 			{story.status === 'failed' && (
 				<div>
 					<p role='alert'>{story.error}</p>
+					<p className={styles.failedFor}>
+						<ElapsedTime
+							prefix='Ran for'
+							seconds={
+								story.research_brief
+									? story.synthesis_seconds
+									: story.research_seconds
+							}
+						/>
+					</p>
 					<Button onClick={() => retry.mutate()} isLoading={retry.isPending}>
 						Retry
 					</Button>
@@ -201,7 +217,10 @@ export function StoryPanel({
 						))}
 					</section>
 
-					<ResearchTrail toolCalls={toolCalls} />
+					<ResearchTrail
+						toolCalls={toolCalls}
+						seconds={story.research_seconds}
+					/>
 
 					{story.research_evaluation && (
 						<section>
@@ -245,7 +264,16 @@ export function StoryPanel({
 			)}
 
 			{story.status === 'synthesizing' && (
-				<ProgressLine messages={SYNTHESIZING_MESSAGES} />
+				<ProgressLine
+					messages={SYNTHESIZING_MESSAGES}
+					trailing={
+						<ElapsedTime
+							seconds={story.synthesis_seconds}
+							running
+							since={dataUpdatedAt}
+						/>
+					}
+				/>
 			)}
 
 			{(story.status === 'draft_ready' || story.status === 'approved') &&

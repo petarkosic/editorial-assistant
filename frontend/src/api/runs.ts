@@ -74,6 +74,7 @@ export interface RunDetail {
 	stories: StoryOut[];
 	scout_report: ScoutReportContent | null;
 	scout_evaluation: EvaluationOut | null;
+	scout_seconds: number | null;
 }
 
 export interface CreateRunBody {
@@ -145,9 +146,14 @@ export interface StoryDetail {
 	research_evaluation: EvaluationOut | null;
 	article_draft: ArticleDraft | null;
 	draft_evaluation: EvaluationOut | null;
+	research_seconds: number | null;
+	synthesis_seconds: number | null;
 }
 
-export function selectStories(runId: string, storyIds: string[]): Promise<RunDetail> {
+export function selectStories(
+	runId: string,
+	storyIds: string[],
+): Promise<RunDetail> {
 	return api.post<RunDetail>(`/runs/${runId}/select`, { story_ids: storyIds });
 }
 
@@ -155,19 +161,31 @@ export function getStory(runId: string, storyId: string): Promise<StoryDetail> {
 	return api.get<StoryDetail>(`/runs/${runId}/stories/${storyId}`);
 }
 
-export function approveStory(runId: string, storyId: string): Promise<StoryDetail> {
+export function approveStory(
+	runId: string,
+	storyId: string,
+): Promise<StoryDetail> {
 	return api.post<StoryDetail>(`/runs/${runId}/stories/${storyId}/approve`);
 }
 
-export function rejectStory(runId: string, storyId: string): Promise<StoryDetail> {
+export function rejectStory(
+	runId: string,
+	storyId: string,
+): Promise<StoryDetail> {
 	return api.post<StoryDetail>(`/runs/${runId}/stories/${storyId}/reject`);
 }
 
-export function reconsiderStory(runId: string, storyId: string): Promise<StoryDetail> {
+export function reconsiderStory(
+	runId: string,
+	storyId: string,
+): Promise<StoryDetail> {
 	return api.post<StoryDetail>(`/runs/${runId}/stories/${storyId}/reconsider`);
 }
 
-export function retryStory(runId: string, storyId: string): Promise<StoryDetail> {
+export function retryStory(
+	runId: string,
+	storyId: string,
+): Promise<StoryDetail> {
 	return api.post<StoryDetail>(`/runs/${runId}/stories/${storyId}/retry`);
 }
 
@@ -179,6 +197,9 @@ export function updateDraft(
 	return api.put<StoryDetail>(`/runs/${runId}/stories/${storyId}/draft`, body);
 }
 
-export function reevaluateStory(runId: string, storyId: string): Promise<StoryDetail> {
+export function reevaluateStory(
+	runId: string,
+	storyId: string,
+): Promise<StoryDetail> {
 	return api.post<StoryDetail>(`/runs/${runId}/stories/${storyId}/evaluate`);
 }

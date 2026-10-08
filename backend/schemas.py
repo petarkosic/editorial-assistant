@@ -52,6 +52,7 @@ class RunDetail(BaseModel):
     stories: list[StoryOut]
     scout_report: dict | None = None
     scout_evaluation: EvaluationOut | None = None
+    scout_seconds: float | None = None
 
 
 class SelectStoriesRequest(BaseModel):
@@ -80,3 +81,5 @@ class StoryDetail(BaseModel):
     research_evaluation: EvaluationOut | None = None
     article_draft: dict | None = None
     draft_evaluation: EvaluationOut | None = None
+    research_seconds: float | None = None
+    synthesis_seconds: float | None = None

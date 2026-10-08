@@ -8,6 +8,7 @@ from backend import repositories as repo
 from backend.db import get_session
 from backend.models import Story
 from backend.statuses import RunStatus, StoryStatus
+from backend.timing import elapsed_seconds
 from backend.schemas import (
     CreateRunRequest,
     EvaluationOut,
@@ -84,6 +85,11 @@ async def _run_detail(session, run) -> RunDetail:
             if evaluation is not None
             else None
         ),
+        scout_seconds=(
+            elapsed_seconds(run.created_at, run.scouted_at)
+            if run.scouted_at is not None or run.status == RunStatus.SCOUTING
+            else None
+        ),
     )
 
 
@@ -154,6 +160,12 @@ async def _story_detail_response(session, story: Story) -> StoryDetail:
         draft_evaluation=(
             EvaluationOut.model_validate(draft_eval, from_attributes=True)
             if draft_eval else None
+        ),
+        research_seconds=elapsed_seconds(
+            story.research_started_at, story.research_finished_at
+        ),
+        synthesis_seconds=elapsed_seconds(
+            story.synthesis_started_at, story.synthesis_finished_at
         ),
     )
 

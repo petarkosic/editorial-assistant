@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import type { ToolCallTraceEntry } from '../../../api/runs';
 import { RESEARCHING_MESSAGES } from '../../../lib/progressMessages';
-import { Badge, ProgressLine } from '../../ui';
+import { Badge, ElapsedTime, ProgressLine } from '../../ui';
 import { describeStep } from './describeStep';
 import styles from './ResearchTrail.module.css';
 
@@ -9,6 +9,10 @@ interface ResearchTrailProps {
 	toolCalls: ToolCallTraceEntry[];
 	/** The agent is still working: show only the cycling progress captions. */
 	live?: boolean;
+	/** Research time in seconds: counting up while live, the final figure otherwise. */
+	seconds?: number | null;
+	/** When `seconds` was fetched, so the live timer can keep ticking between polls. */
+	since?: number;
 }
 
 function Icon({ children }: { children: ReactNode }) {
@@ -140,12 +144,24 @@ function TrailStep({
 	);
 }
 
-export function ResearchTrail({ toolCalls, live = false }: ResearchTrailProps) {
+export function ResearchTrail({
+	toolCalls,
+	live = false,
+	seconds,
+	since,
+}: ResearchTrailProps) {
 	const [open, setOpen] = useState(false);
 
 	if (!live && toolCalls.length === 0) return null;
 
-	if (live) return <ProgressLine messages={RESEARCHING_MESSAGES} />;
+	if (live) {
+		return (
+			<ProgressLine
+				messages={RESEARCHING_MESSAGES}
+				trailing={<ElapsedTime seconds={seconds} running since={since} />}
+			/>
+		);
+	}
 
 	const firstFinish = toolCalls.findIndex((e) => e.tool === 'finish_research');
 	const hasFollowUp = firstFinish !== -1 && firstFinish < toolCalls.length - 1;
@@ -184,6 +200,7 @@ export function ResearchTrail({ toolCalls, live = false }: ResearchTrailProps) {
 				<Badge tone='neutral'>
 					{toolCalls.length} {toolCalls.length === 1 ? 'step' : 'steps'}
 				</Badge>
+				<ElapsedTime seconds={seconds} prefix='·' />
 				<svg
 					className={styles.chevron}
 					data-open={open}

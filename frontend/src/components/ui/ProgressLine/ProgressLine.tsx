@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import styles from './ProgressLine.module.css';
 
 export interface ProgressLineProps {
@@ -7,6 +7,8 @@ export interface ProgressLineProps {
 	intervalMs?: number;
 	/** Shuffle the message order once on mount, then cycle through it. */
 	randomize?: boolean;
+	/** Shown inline after the caption, e.g. an elapsed-time counter. */
+	trailing?: ReactNode;
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -25,6 +27,7 @@ export function ProgressLine({
 	messages,
 	intervalMs = 3400,
 	randomize = true,
+	trailing,
 }: ProgressLineProps) {
 	const [order] = useState(() => (randomize ? shuffled(messages) : messages));
 	const [index, setIndex] = useState(0);
@@ -46,6 +49,7 @@ export function ProgressLine({
 					{order[index]}
 				</span>
 			</div>
+			{trailing}
 		</div>
 	);
 }

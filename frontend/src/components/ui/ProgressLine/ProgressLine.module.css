@@ -1,12 +1,14 @@
 .wrap {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-width: 320px;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 420px;
 }
 
 .captions {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 17px;
 }
 
