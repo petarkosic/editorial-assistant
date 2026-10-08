@@ -1,5 +1,14 @@
 import type { BadgeProps } from '../ui';
 
+/** "https://www.bbc.com/news/x" -> "bbc.com"; falls back to the raw string. */
+export function sourceHost(url: string): string {
+	try {
+		return new URL(url).hostname.replace(/^www\./, '');
+	} catch {
+		return url;
+	}
+}
+
 export function runLabel(run: {
 	source_kind: string;
 	source_query: string | null;

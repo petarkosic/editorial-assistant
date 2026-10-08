@@ -1,4 +1,5 @@
 import type { ToolCallTraceEntry } from '../../../api/runs';
+import { sourceHost } from '../run-helpers';
 
 export type StepView =
 	| {
@@ -16,14 +17,6 @@ export type StepView =
 	  }
 	| { kind: 'finish'; forced: boolean }
 	| { kind: 'other'; label: string; detail: string };
-
-function hostOf(url: string): string {
-	try {
-		return new URL(url).hostname.replace(/^www\./, '');
-	} catch {
-		return url;
-	}
-}
 
 export function describeStep(entry: ToolCallTraceEntry): StepView {
 	const summary = entry.result_summary ?? '';
@@ -47,7 +40,7 @@ export function describeStep(entry: ToolCallTraceEntry): StepView {
 		return {
 			kind: 'read',
 			url,
-			host: hostOf(url),
+			host: sourceHost(url),
 			status: parsed ? parsed[1] : null,
 			chars: parsed ? Number(parsed[2]) : null,
 		};

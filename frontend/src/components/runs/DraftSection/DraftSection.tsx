@@ -7,6 +7,7 @@ import {
 	useRejectStory,
 	useUpdateDraft,
 } from '../../../queries/runs';
+import { CitedSources } from '../CitedSources/CitedSources';
 import { DraftEditor } from './DraftEditor';
 import { scoreTone } from '../run-helpers';
 import styles from './DraftSection.module.css';
@@ -95,15 +96,7 @@ export function DraftSection({
 						{draft.sources_cited.length > 0 ? (
 							<>
 								<h4 className={styles.subhead}>Sources</h4>
-								<ul className={styles.sourceList}>
-									{draft.sources_cited.map((url) => (
-										<li key={url}>
-											<a href={url} target='_blank' rel='noreferrer'>
-												{url}
-											</a>
-										</li>
-									))}
-								</ul>
+								<CitedSources urls={draft.sources_cited} />
 							</>
 						) : null}
 					</article>
