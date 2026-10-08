@@ -4,7 +4,7 @@ from langfuse import observe
 from pydantic import BaseModel, Field
 
 from common.config import MODEL_JUDGE
-from common.llm import get_client, parse_json_response
+from common.llm import date_context, get_client, parse_json_response
 from common.models import AnalysisResult, ArticleDraft, ResearchBrief, ScoutReport
 from evaluation.evaluator import EvaluationScore
 
@@ -147,7 +147,7 @@ class Judge:
         response = self.client.chat.completions.create(
             model=MODEL_JUDGE,
             messages=[
-                {"role": "system", "content": _SCOUT_SYSTEM_PROMPT},
+                {"role": "system", "content": _SCOUT_SYSTEM_PROMPT + date_context()},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.3,
@@ -184,7 +184,7 @@ class Judge:
         response = self.client.chat.completions.create(
             model=MODEL_JUDGE,
             messages=[
-                {"role": "system", "content": _RESEARCH_SYSTEM_PROMPT},
+                {"role": "system", "content": _RESEARCH_SYSTEM_PROMPT + date_context()},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.3,
@@ -215,7 +215,7 @@ class Judge:
         response = self.client.chat.completions.create(
             model=MODEL_JUDGE,
             messages=[
-                {"role": "system", "content": _DRAFT_SYSTEM_PROMPT},
+                {"role": "system", "content": _DRAFT_SYSTEM_PROMPT + date_context()},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.3,
