@@ -44,7 +44,13 @@ export function pollWhileActive(
 }
 
 export function useRuns() {
-	return useQuery({ queryKey: runKeys.all, queryFn: listRuns });
+	return useQuery({
+		queryKey: runKeys.all,
+		queryFn: listRuns,
+		// Keep the sidebar's status dots and "busy" flags fresh while work runs.
+		refetchInterval: (query) =>
+			query.state.data?.some((run) => run.is_busy) ? 3000 : false,
+	});
 }
 
 export function useRun(id: string | undefined) {

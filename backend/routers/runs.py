@@ -32,8 +32,9 @@ def _parse_uuid(raw: str) -> uuid.UUID:
         raise HTTPException(status_code=404, detail="run not found")
 
 
-def _summary(run, story_count: int = 0) -> RunSummary:
+def _summary(run, story_count: int = 0, is_busy: bool = False) -> RunSummary:
     return RunSummary(
+        is_busy=is_busy,
         id=str(run.id),
         status=run.status,
         source_kind=run.source_kind,
@@ -55,7 +56,7 @@ async def create_run(
 
     pipeline.enqueue(pipeline.run_scout_task(str(run.id)))
     
-    return _summary(run, story_count=0)
+    return _summary(run, story_count=0, is_busy=True)
 
 
 @router.get("", response_model=list[RunSummary])
@@ -64,7 +65,10 @@ async def list_runs(
 ):
     rows = await repo.list_runs(session)
 
-    return [_summary(run, count) for run, count in rows]
+    return [
+        _summary(run, count, is_busy=run.status == RunStatus.SCOUTING or active > 0)
+        for run, count, active in rows
+    ]
 
 
 async def _run_detail(session, run) -> RunDetail:
@@ -113,6 +117,11 @@ async def delete_run(
     run = await repo.get_run(session, _parse_uuid(run_id))
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
+
+    if await repo.run_is_busy(session, run):
+        raise HTTPException(
+            409, detail="This run is still working. Wait for it to finish, then delete it."
+        )
 
     await repo.delete_run(session, run)
 

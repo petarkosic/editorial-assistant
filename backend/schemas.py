@@ -40,6 +40,7 @@ class RunSummary(BaseModel):
     error: str | None = None
     created_at: datetime
     story_count: int = 0
+    is_busy: bool = False
 
 
 class RunDetail(BaseModel):

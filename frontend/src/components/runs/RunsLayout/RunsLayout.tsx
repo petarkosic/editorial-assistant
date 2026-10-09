@@ -3,7 +3,9 @@ import { Link, NavLink, Outlet } from 'react-router';
 import { useRuns } from '../../../queries/runs';
 import { relativeTime } from '../../../lib/relativeTime';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
-import { BrandMark, Button } from '../../ui';
+import type { RunSummary } from '../../../api/runs';
+import { BrandMark, Button, DropdownMenu } from '../../ui';
+import { DeleteRunDialog } from '../DeleteRunDialog/DeleteRunDialog';
 import { NewRunDialog } from '../NewRunDialog/NewRunDialog';
 import { runLabel, statusTone } from '../run-helpers';
 import styles from './RunsLayout.module.css';
@@ -13,6 +15,7 @@ const MOBILE_QUERY = '(max-width: 860px)';
 export function RunsLayout() {
 	const { data: runs, isLoading } = useRuns();
 	const [dialogOpen, setDialogOpen] = useState(false);
+	const [runToDelete, setRunToDelete] = useState<RunSummary | null>(null);
 	const [railOpen, setRailOpen] = useState(false);
 	const [collapsed, setCollapsed] = useState(false);
 	const isMobile = useMediaQuery(MOBILE_QUERY);
@@ -135,7 +138,7 @@ export function RunsLayout() {
 						) : (
 							<ul className={styles.list}>
 								{(runs ?? []).map((run) => (
-									<li key={run.id}>
+									<li key={run.id} className={styles.item}>
 										<NavLink
 											to={`/runs/${run.id}`}
 											onClick={() => setRailOpen(false)}
@@ -155,6 +158,26 @@ export function RunsLayout() {
 												</span>
 											</span>
 										</NavLink>
+										<DropdownMenu
+											trigger={
+												<button
+													type="button"
+													className={styles.rowMenu}
+													aria-label={`Options for ${runLabel(run)}`}
+												>
+													<Icon name="more" />
+												</button>
+											}
+											items={[
+												{
+													label: run.is_busy ? 'Can’t delete while running' : 'Delete run',
+													tone: 'danger',
+													icon: <Icon name="trash" size={15} />,
+													disabled: run.is_busy,
+													onSelect: () => setRunToDelete(run),
+												},
+											]}
+										/>
 									</li>
 								))}
 							</ul>
@@ -173,6 +196,7 @@ export function RunsLayout() {
 			</section>
 
 			<NewRunDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+			<DeleteRunDialog run={runToDelete} onClose={() => setRunToDelete(null)} />
 		</div>
 	);
 }

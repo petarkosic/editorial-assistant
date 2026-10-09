@@ -62,6 +62,7 @@ export interface RunSummary {
 	error: string | null;
 	created_at: string;
 	story_count: number;
+	is_busy: boolean;
 }
 
 export interface RunDetail {
