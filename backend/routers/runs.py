@@ -201,7 +201,7 @@ async def select_stories(
     except ValueError:
         raise HTTPException(422, detail="story_ids must be valid uuids")
 
-    await repo.mark_stories_selected(session, story_uuids)
+    await repo.mark_stories_selected(session, run.id, story_uuids)
     await session.commit()
 
     await pipeline.enqueue_research_for_run(session, run_id)

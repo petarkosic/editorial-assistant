@@ -99,12 +99,17 @@ async def get_story(session: AsyncSession, run_id, story_id) -> Story | None:
     ).scalar_one_or_none()
 
 
-async def mark_stories_selected(session: AsyncSession, story_ids: list) -> None:
-    """Only affects stories still `pending` — a stale/late resend of an id for
-    an already-selected story is a no-op, never resets its progress."""
+async def mark_stories_selected(session: AsyncSession, run_id, story_ids: list) -> None:
+    """Only affects stories of this run that are still `pending` — ids from
+    another run are ignored, and a stale/late resend of an id for an
+    already-selected story is a no-op, never resets its progress."""
     await session.execute(
         Story.__table__.update()
-        .where(Story.id.in_(story_ids), Story.status == StoryStatus.PENDING)
+        .where(
+            Story.id.in_(story_ids),
+            Story.run_id == run_id,
+            Story.status == StoryStatus.PENDING,
+        )
         .values(selected=True)
     )
 
