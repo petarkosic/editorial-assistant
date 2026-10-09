@@ -13,7 +13,13 @@ export { Stepper } from './Stepper/Stepper';
 export type { StepperStep, StepperProps } from './Stepper/Stepper';
 export { ToastProvider, useToast } from './Toast/ToastProvider';
 export { DropdownMenu } from './DropdownMenu/DropdownMenu';
-export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu/DropdownMenu';
+export type {
+	DropdownMenuItem,
+	DropdownMenuProps,
+} from './DropdownMenu/DropdownMenu';
+export { Icon } from './Icon/Icon';
+export type { IconProps } from './Icon/Icon';
+export type { IconName } from './Icon/icons';
 export { ElapsedTime } from './ElapsedTime/ElapsedTime';
 export type { ElapsedTimeProps } from './ElapsedTime/ElapsedTime';
 export { ProgressLine } from './ProgressLine/ProgressLine';

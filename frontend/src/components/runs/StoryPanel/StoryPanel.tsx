@@ -4,6 +4,7 @@ import {
 	Badge,
 	Button,
 	ElapsedTime,
+	Icon,
 	ProgressLine,
 	Stepper,
 	type StepperStep,
@@ -100,18 +101,7 @@ export function StoryPanel({
 					rel='noreferrer'
 				>
 					Read the original article
-					<svg
-						width='11'
-						height='11'
-						viewBox='0 0 24 24'
-						fill='none'
-						stroke='currentColor'
-						strokeWidth='2.5'
-						strokeLinecap='round'
-						strokeLinejoin='round'
-					>
-						<path d='M7 17L17 7M7 7h10v10' />
-					</svg>
+					<Icon name='externalLink' size={11} strokeWidth={2.5} />
 				</a>
 			</section>
 
@@ -184,19 +174,12 @@ export function StoryPanel({
 							<h3>Fact-check flags</h3>
 							{story.research_brief.fact_check_flags.map((flag, i) => (
 								<div key={i} className={styles.flag}>
-									<svg
-										width='15'
-										height='15'
-										viewBox='0 0 24 24'
-										fill='none'
-										stroke='currentColor'
-										strokeWidth='2.5'
-										strokeLinecap='round'
-										strokeLinejoin='round'
+									<Icon
+										name='warning'
+										size={15}
+										strokeWidth={2.5}
 										className={styles.flagIcon}
-									>
-										<path d='M12 9v4M12 17h.01M10.29 3.86l-8.18 14.14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.89-2.99L13.71 3.86a2 2 0 0 0-3.42 0z' />
-									</svg>
+									/>
 									<span>{flag}</span>
 								</div>
 							))}

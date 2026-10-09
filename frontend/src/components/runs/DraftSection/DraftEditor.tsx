@@ -6,7 +6,7 @@ import {
 	type TextareaHTMLAttributes,
 } from 'react';
 import type { ArticleDraft, UpdateDraftBody } from '../../../api/runs';
-import { Button, Field } from '../../ui';
+import { Button, Field, Icon } from '../../ui';
 import styles from './DraftSection.module.css';
 
 interface DraftEditorProps {
@@ -134,7 +134,7 @@ function StringListEditor({
 									}
 								}}
 							>
-								×
+								<Icon name='trash' size={15} />
 							</Button>
 							<Button
 								variant='secondary'
@@ -144,7 +144,7 @@ function StringListEditor({
 								disabled={i === 0}
 								onClick={() => onChange(moveItem(items, i, i - 1))}
 							>
-								↑
+								<Icon name='arrowUp' size={15} />
 							</Button>
 							<Button
 								variant='secondary'
@@ -154,7 +154,7 @@ function StringListEditor({
 								disabled={i === items.length - 1}
 								onClick={() => onChange(moveItem(items, i, i + 1))}
 							>
-								↓
+								<Icon name='arrowDown' size={15} />
 							</Button>
 						</div>
 					</div>

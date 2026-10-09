@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ArticleDraft, StoryDetail } from '../../../api/runs';
-import { Badge, Button, ElapsedTime } from '../../ui';
+import { Badge, Button, ElapsedTime, Icon } from '../../ui';
 import { downloadMarkdown } from '../../../lib/draftMarkdown';
 import {
 	useApproveStory,
@@ -155,39 +155,12 @@ export function DraftSection({
 					<div className={styles.secondaryActions}>
 						{!isApproved ? (
 							<Button variant='secondary' onClick={() => setEditing(true)}>
-								<svg
-									width='15'
-									height='15'
-									viewBox='0 0 24 24'
-									fill='none'
-									stroke='currentColor'
-									strokeWidth='2'
-									strokeLinecap='round'
-									strokeLinejoin='round'
-									aria-hidden='true'
-								>
-									<path d='M12 20h9' />
-									<path d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z' />
-								</svg>
+								<Icon name='pencil' size={15} />
 								Edit draft
 							</Button>
 						) : null}
 						<Button variant='secondary' onClick={() => downloadMarkdown(draft)}>
-							<svg
-								width='15'
-								height='15'
-								viewBox='0 0 24 24'
-								fill='none'
-								stroke='currentColor'
-								strokeWidth='2'
-								strokeLinecap='round'
-								strokeLinejoin='round'
-								aria-hidden='true'
-							>
-								<path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' />
-								<path d='M7 10l5 5 5-5' />
-								<path d='M12 15V3' />
-							</svg>
+							<Icon name='download' size={15} />
 							Download .md
 						</Button>
 					</div>

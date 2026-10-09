@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { WarningIcon } from '../icons';
+import { Icon } from '../../ui';
 import styles from './FlagNote.module.css';
 
 interface FlagNoteProps {
@@ -15,7 +15,7 @@ export function FlagNote({ children, size = 'md', className }: FlagNoteProps) {
 
 	return (
 		<div className={classes}>
-			<WarningIcon />
+			<Icon name='warning' strokeWidth={2.5} />
 			<span>{children}</span>
 		</div>
 	);

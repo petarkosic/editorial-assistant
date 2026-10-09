@@ -1,7 +1,7 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useState } from 'react';
 import type { ToolCallTraceEntry } from '../../../api/runs';
 import { RESEARCHING_MESSAGES } from '../../../lib/progressMessages';
-import { Badge, ElapsedTime, ProgressLine } from '../../ui';
+import { Badge, ElapsedTime, Icon, ProgressLine } from '../../ui';
 import { describeStep } from './describeStep';
 import styles from './ResearchTrail.module.css';
 
@@ -14,44 +14,6 @@ interface ResearchTrailProps {
 	/** When `seconds` was fetched, so the live timer can keep ticking between polls. */
 	since?: number;
 }
-
-function Icon({ children }: { children: ReactNode }) {
-	return (
-		<svg
-			width='14'
-			height='14'
-			viewBox='0 0 24 24'
-			fill='none'
-			stroke='currentColor'
-			strokeWidth='2.2'
-			strokeLinecap='round'
-			strokeLinejoin='round'
-			aria-hidden='true'
-		>
-			{children}
-		</svg>
-	);
-}
-
-const SearchIcon = () => (
-	<Icon>
-		<circle cx='11' cy='11' r='7' />
-		<path d='M21 21l-4.3-4.3' />
-	</Icon>
-);
-
-const PageIcon = () => (
-	<Icon>
-		<path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z' />
-		<path d='M14 3v5h5' />
-	</Icon>
-);
-
-const CheckIcon = () => (
-	<Icon>
-		<path d='M5 12.5l4.5 4.5L19 7.5' />
-	</Icon>
-);
 
 function TrailStep({
 	entry,
@@ -66,7 +28,7 @@ function TrailStep({
 		return (
 			<li className={styles.step}>
 				<span className={styles.icon}>
-					<SearchIcon />
+					<Icon name='search' size={14} strokeWidth={2.2} />
 				</span>
 				<div className={styles.body}>
 					<span className={styles.label}>Searched</span>
@@ -87,7 +49,7 @@ function TrailStep({
 		return (
 			<li className={styles.step}>
 				<span className={styles.icon}>
-					<PageIcon />
+					<Icon name='file' size={14} strokeWidth={2.2} />
 				</span>
 				<div className={styles.body}>
 					<span className={styles.label}>
@@ -119,7 +81,7 @@ function TrailStep({
 		return (
 			<li className={styles.step}>
 				<span className={styles.icon}>
-					<CheckIcon />
+					<Icon name='check' size={14} strokeWidth={2.2} />
 				</span>
 				<div className={styles.body}>
 					<span className={styles.main}>{finishLabel}</span>
@@ -134,7 +96,7 @@ function TrailStep({
 	return (
 		<li className={styles.step}>
 			<span className={styles.icon}>
-				<SearchIcon />
+				<Icon name='search' size={14} strokeWidth={2.2} />
 			</span>
 			<div className={styles.body}>
 				<span className={styles.label}>{view.label}</span>
@@ -201,21 +163,13 @@ export function ResearchTrail({
 					{toolCalls.length} {toolCalls.length === 1 ? 'step' : 'steps'}
 				</Badge>
 				<ElapsedTime seconds={seconds} prefix='·' />
-				<svg
+				<Icon
+					name='chevronDown'
+					size={14}
+					strokeWidth={2.5}
 					className={styles.chevron}
 					data-open={open}
-					width='14'
-					height='14'
-					viewBox='0 0 24 24'
-					fill='none'
-					stroke='currentColor'
-					strokeWidth='2.5'
-					strokeLinecap='round'
-					strokeLinejoin='round'
-					aria-hidden='true'
-				>
-					<path d='M6 9l6 6 6-6' />
-				</svg>
+				/>
 			</button>
 			{open ? <div className={styles.reveal}>{list}</div> : null}
 		</section>

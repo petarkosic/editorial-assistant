@@ -4,7 +4,7 @@ import { useRuns } from '../../../queries/runs';
 import { relativeTime } from '../../../lib/relativeTime';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import type { RunSummary } from '../../../api/runs';
-import { BrandMark, Button, DropdownMenu } from '../../ui';
+import { BrandMark, Button, DropdownMenu, Icon } from '../../ui';
 import { DeleteRunDialog } from '../DeleteRunDialog/DeleteRunDialog';
 import { NewRunDialog } from '../NewRunDialog/NewRunDialog';
 import { runLabel, statusTone } from '../run-helpers';
@@ -30,57 +30,59 @@ export function RunsLayout() {
 		<div className={styles.layout}>
 			<div className={styles.topbar}>
 				<button
-					type="button"
+					type='button'
 					className={styles.menuButton}
-					aria-label="Toggle runs menu"
+					aria-label='Toggle runs menu'
 					aria-expanded={railOpen}
 					onClick={() => setRailOpen((v) => !v)}
 				>
-					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-						<path d="M4 7h16M4 12h16M4 17h16" />
-					</svg>
+					<Icon name='menu' size={20} />
 				</button>
-				<Link to="/" className={styles.topbarBrand}>
+				<Link to='/' className={styles.topbarBrand}>
 					Editorial Assistant
 				</Link>
 			</div>
 
 			{railOpen ? (
 				<button
-					type="button"
+					type='button'
 					className={styles.backdrop}
-					aria-label="Close runs menu"
+					aria-label='Close runs menu'
 					onClick={() => setRailOpen(false)}
 				/>
 			) : null}
 
-			<aside className={styles.rail} data-open={railOpen} data-collapsed={showMini}>
+			<aside
+				className={styles.rail}
+				data-open={railOpen}
+				data-collapsed={showMini}
+			>
 				{showMini ? (
 					<div className={styles.railMini}>
-						<Link to="/" className={styles.brandLink} aria-label="Editorial Assistant home">
+						<Link
+							to='/'
+							className={styles.brandLink}
+							aria-label='Editorial Assistant home'
+						>
 							<BrandMark />
 						</Link>
 
 						<button
-							type="button"
+							type='button'
 							className={styles.railToggle}
-							aria-label="Expand runs sidebar"
+							aria-label='Expand runs sidebar'
 							onClick={() => setCollapsed(false)}
 						>
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-								<path d="M9 6l6 6-6 6" />
-							</svg>
+							<Icon name='chevronRight' size={14} />
 						</button>
 
 						<button
-							type="button"
+							type='button'
 							className={styles.miniNewRun}
-							aria-label="New run"
+							aria-label='New run'
 							onClick={openNewRun}
 						>
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-								<path d="M12 5v14M5 12h14" />
-							</svg>
+							<Icon name='plus' size={16} strokeWidth={2.2} />
 						</button>
 
 						<div className={styles.miniDivider} />
@@ -99,7 +101,7 @@ export function RunsLayout() {
 									<span
 										className={styles.dot}
 										data-tone={statusTone(run.status)}
-										aria-hidden="true"
+										aria-hidden='true'
 									/>
 								</NavLink>
 							))}
@@ -108,25 +110,23 @@ export function RunsLayout() {
 				) : (
 					<div className={styles.railInner}>
 						<div className={styles.brandRow}>
-							<Link to="/" className={styles.brandLink}>
+							<Link to='/' className={styles.brandLink}>
 								<BrandMark />
 								<span className={styles.brand}>Editorial Assistant</span>
 							</Link>
 							<button
-								type="button"
+								type='button'
 								className={styles.railToggle}
-								aria-label="Collapse runs sidebar"
+								aria-label='Collapse runs sidebar'
 								onClick={() => setCollapsed(true)}
 							>
-								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-									<path d="M15 6l-6 6 6 6" />
-								</svg>
+								<Icon name='chevronLeft' size={14} />
 							</button>
 						</div>
 
 						<div className={styles.railHead}>
 							<h2>Runs</h2>
-							<Button size="sm" onClick={openNewRun}>
+							<Button size='sm' onClick={openNewRun}>
 								New run
 							</Button>
 						</div>
@@ -149,7 +149,7 @@ export function RunsLayout() {
 											<span
 												className={styles.dot}
 												data-tone={statusTone(run.status)}
-												aria-hidden="true"
+												aria-hidden='true'
 											/>
 											<span className={styles.meta}>
 												<span className={styles.title}>{runLabel(run)}</span>
@@ -161,18 +161,20 @@ export function RunsLayout() {
 										<DropdownMenu
 											trigger={
 												<button
-													type="button"
+													type='button'
 													className={styles.rowMenu}
 													aria-label={`Options for ${runLabel(run)}`}
 												>
-													<Icon name="more" />
+													<Icon name='more' />
 												</button>
 											}
 											items={[
 												{
-													label: run.is_busy ? 'Can’t delete while running' : 'Delete run',
+													label: run.is_busy
+														? 'Can’t delete while running'
+														: 'Delete run',
 													tone: 'danger',
-													icon: <Icon name="trash" size={15} />,
+													icon: <Icon name='trash' size={15} />,
 													disabled: run.is_busy,
 													onSelect: () => setRunToDelete(run),
 												},

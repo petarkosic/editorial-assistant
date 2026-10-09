@@ -1,6 +1,6 @@
+import { Icon } from '../../ui';
 import { Container } from '../Container/Container';
 import { HeroPeek } from '../HeroPeek/HeroPeek';
-import { ArrowIcon } from '../icons';
 import { LinkButton } from '../../LinkButton/LinkButton';
 import { Eyebrow } from '../SectionHeading/SectionHeading';
 import styles from './Hero.module.css';
@@ -19,7 +19,7 @@ export function Hero() {
 				</p>
 				<div className={styles.actions}>
 					<LinkButton to='/runs'>
-						Start a run <ArrowIcon />
+						Start a run <Icon name='arrowRight' strokeWidth={2.4} />
 					</LinkButton>
 					<LinkButton href='#how' variant='secondary'>
 						See how it works

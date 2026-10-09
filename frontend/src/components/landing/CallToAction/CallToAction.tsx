@@ -1,5 +1,5 @@
+import { Icon } from '../../ui';
 import { Container } from '../Container/Container';
-import { ArrowIcon } from '../icons';
 import { LinkButton } from '../../LinkButton/LinkButton';
 import styles from './CallToAction.module.css';
 
@@ -12,7 +12,7 @@ export function CallToAction() {
 					Pick a source, let the scout work, and review the results in minutes.
 				</p>
 				<LinkButton to='/runs'>
-					Start a run <ArrowIcon />
+					Start a run <Icon name='arrowRight' strokeWidth={2.4} />
 				</LinkButton>
 			</div>
 		</Container>

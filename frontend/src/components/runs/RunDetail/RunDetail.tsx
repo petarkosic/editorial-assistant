@@ -3,7 +3,14 @@ import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../api/types';
 import { useDeleteRun, useRun, useSelectStories } from '../../../queries/runs';
 import { NotFound } from '../../NotFound/NotFound';
-import { Badge, Button, Dialog, ElapsedTime, ProgressLine } from '../../ui';
+import {
+	Badge,
+	Button,
+	Dialog,
+	ElapsedTime,
+	Icon,
+	ProgressLine,
+} from '../../ui';
 import { formatDuration } from '../../../lib/formatDuration';
 import { SCOUTING_MESSAGES } from '../../../lib/progressMessages';
 import { findingTitle, runLabel, scoreTone, statusTone } from '../run-helpers';
@@ -25,9 +32,9 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 	const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
 	const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
 	// Where the user was heading when we stopped them to ask about unsaved edits.
-	const [pendingSwitch, setPendingSwitch] = useState<{ to: string | null } | null>(
-		null,
-	);
+	const [pendingSwitch, setPendingSwitch] = useState<{
+		to: string | null;
+	} | null>(null);
 
 	if (isLoading)
 		return (
@@ -130,20 +137,13 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 						<Badge tone={scoreTone(evaluation.overall_score)}>
 							{evaluation.overall_score.toFixed(1)}/5
 						</Badge>
-						<svg
+						<Icon
+							name='chevronDown'
+							size={14}
+							strokeWidth={2.5}
 							className={styles.chevron}
 							data-open={scoreOpen}
-							width='14'
-							height='14'
-							viewBox='0 0 24 24'
-							fill='none'
-							stroke='currentColor'
-							strokeWidth='2.5'
-							strokeLinecap='round'
-							strokeLinejoin='round'
-						>
-							<path d='M6 9l6 6 6-6' />
-						</svg>
+						/>
 					</button>
 					{scoreOpen ? (
 						<div className={styles.scorecard}>
@@ -268,18 +268,7 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 									className={styles.backButton}
 									onClick={() => requestSelectStory(null)}
 								>
-									<svg
-										width='18'
-										height='18'
-										viewBox='0 0 24 24'
-										fill='none'
-										stroke='currentColor'
-										strokeWidth='2.2'
-										strokeLinecap='round'
-										strokeLinejoin='round'
-									>
-										<path d='M15 18l-6-6 6-6' />
-									</svg>
+									<Icon name='chevronLeft' size={18} strokeWidth={2.2} />
 									Stories
 								</button>
 								<StoryPanel
