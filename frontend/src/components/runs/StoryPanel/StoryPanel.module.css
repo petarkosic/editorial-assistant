@@ -111,6 +111,17 @@ section ul {
   flex: 1;
 }
 
+.offline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.offline p {
+  margin: 0;
+}
+
 .failedFor {
   margin: var(--space-1) 0 var(--space-3);
 }

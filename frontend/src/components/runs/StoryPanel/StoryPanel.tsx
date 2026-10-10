@@ -66,7 +66,14 @@ export function StoryPanel({
 	storyId: string;
 	onDirtyChange?: (dirty: boolean) => void;
 }) {
-	const { data: story, isLoading, dataUpdatedAt } = useStory(runId, storyId);
+	const {
+		data: story,
+		isLoading,
+		dataUpdatedAt,
+		isRefetchError,
+		isFetching,
+		refetch,
+	} = useStory(runId, storyId);
 	const approve = useApproveStory(runId, storyId);
 	const retry = useRetryStory(runId, storyId);
 	const reconsider = useReconsiderStory(runId, storyId);
@@ -116,7 +123,22 @@ export function StoryPanel({
 				</div>
 			)}
 
-			{story.status === 'researching' && (
+			{isRefetchError &&
+				(story.status === 'researching' || story.status === 'synthesizing') && (
+					<div className={styles.offline}>
+						<p role='alert'>Couldn't reach the server.</p>
+						<Button
+							size='sm'
+							variant='secondary'
+							onClick={() => refetch()}
+							isLoading={isFetching}
+						>
+							Try again
+						</Button>
+					</div>
+				)}
+
+			{story.status === 'researching' && !isRefetchError && (
 				<ResearchTrail
 					toolCalls={toolCalls}
 					live
@@ -246,7 +268,7 @@ export function StoryPanel({
 				</>
 			)}
 
-			{story.status === 'synthesizing' && (
+			{story.status === 'synthesizing' && !isRefetchError && (
 				<ProgressLine
 					messages={SYNTHESIZING_MESSAGES}
 					trailing={

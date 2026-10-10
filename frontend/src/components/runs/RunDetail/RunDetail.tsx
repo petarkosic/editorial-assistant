@@ -23,7 +23,15 @@ export function RunDetail() {
 }
 
 function RunDetailForRun({ id }: { id: string | undefined }) {
-	const { data: run, isLoading, error, dataUpdatedAt } = useRun(id);
+	const {
+		data: run,
+		isLoading,
+		error,
+		dataUpdatedAt,
+		isRefetchError,
+		isFetching,
+		refetch,
+	} = useRun(id);
 	const deleteRun = useDeleteRun();
 	const selectStories = useSelectStories(id!);
 	const navigate = useNavigate();
@@ -96,18 +104,34 @@ function RunDetailForRun({ id }: { id: string | undefined }) {
 			</div>
 
 			{run.status === 'scouting' ? (
-				<div className={styles.status}>
-					<ProgressLine
-						messages={SCOUTING_MESSAGES}
-						trailing={
-							<ElapsedTime
-								seconds={run.scout_seconds}
-								running
-								since={dataUpdatedAt}
-							/>
-						}
-					/>
-				</div>
+				isRefetchError ? (
+					<div className={styles.offline}>
+						<p role='alert' className={styles.alert}>
+							Couldn't reach the server.
+						</p>
+						<Button
+							size='sm'
+							variant='secondary'
+							onClick={() => refetch()}
+							isLoading={isFetching}
+						>
+							Try again
+						</Button>
+					</div>
+				) : (
+					<div className={styles.status}>
+						<ProgressLine
+							messages={SCOUTING_MESSAGES}
+							trailing={
+								<ElapsedTime
+									seconds={run.scout_seconds}
+									running
+									since={dataUpdatedAt}
+								/>
+							}
+						/>
+					</div>
+				)
 			) : null}
 			{run.status === 'failed' && run.error ? (
 				<p role='alert' className={styles.alert}>

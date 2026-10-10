@@ -60,9 +60,11 @@ export function useRun(id: string | undefined) {
 		enabled: Boolean(id),
 		// A missing run won't appear on a retry, so don't delay the not-found view.
 		retry: (failureCount, error) =>
-			!(error instanceof ApiError && error.status === 404) && failureCount < 1,
+			!(error instanceof ApiError && error.status === 404) && failureCount < 2,
 		refetchInterval: (query) =>
-			pollWhileActive(query.state.data as RunDetail | undefined),
+			query.state.status === 'error'
+				? false
+				: pollWhileActive(query.state.data as RunDetail | undefined),
 	});
 }
 
@@ -90,10 +92,14 @@ export function useStory(runId: string, storyId: string) {
 	return useQuery({
 		queryKey: runKeys.story(runId, storyId),
 		queryFn: () => getStory(runId, storyId),
+		retry: (failureCount, error) =>
+			!(error instanceof ApiError && error.status === 404) && failureCount < 2,
 		refetchInterval: (query) =>
-			pollWhileStoryActive(
-				(query.state.data as StoryDetail | undefined)?.status,
-			),
+			query.state.status === 'error'
+				? false
+				: pollWhileStoryActive(
+						(query.state.data as StoryDetail | undefined)?.status,
+					),
 	});
 }
 
