@@ -80,7 +80,9 @@ export function useDeleteRun() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: deleteRun,
-		onSuccess: () => qc.invalidateQueries({ queryKey: runKeys.all }),
+		// Only the list: a prefix match would also refetch the run that was just
+		// deleted (still on screen until we navigate away) and get a 404.
+		onSuccess: () => qc.invalidateQueries({ queryKey: runKeys.all, exact: true }),
 	});
 }
 

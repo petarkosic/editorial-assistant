@@ -1,0 +1,39 @@
+"""Background work: in-process asyncio tasks behind concurrency limits.
+
+Tasks live in this process only, so a restart loses them; `reconcile` cleans
+up after that on startup.
+"""
+
+import asyncio
+
+from app.core.settings import settings
+
+# Scout and research share one limit.
+RESEARCH_SEMAPHORE = asyncio.Semaphore(settings.research_concurrency)
+# Synthesis is one short LLM call, so it gets its own limit instead of queueing
+# behind long research jobs: a draft can be written while other stories research.
+SYNTHESIS_SEMAPHORE = asyncio.Semaphore(settings.synthesis_concurrency)
+
+_background_tasks: set[asyncio.Task] = set()
+
+
+async def _bounded(coro, semaphore):
+    async with semaphore:
+        return await coro
+
+
+def enqueue(coro, semaphore: asyncio.Semaphore | None = None) -> asyncio.Task:
+    """Schedule a coroutine on the running loop behind a concurrency semaphore
+    (the shared scout/research one unless another is given)."""
+    task = asyncio.create_task(_bounded(coro, semaphore or RESEARCH_SEMAPHORE))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+    return task
+
+
+async def run_in_thread(fn, *args):
+    """Run a synchronous callable in the default thread pool."""
+    loop = asyncio.get_running_loop()
+
+    return await loop.run_in_executor(None, fn, *args)
