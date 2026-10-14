@@ -2,7 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
 
 from app.judge.schemas import EvaluationOut
 from app.stories.schemas import StoryOut
@@ -10,7 +12,16 @@ from app.stories.schemas import StoryOut
 
 class CreateRunRequest(BaseModel):
     source_kind: Literal["top_stories", "category", "search"]
-    source_query: str | None = None
+    # Trimmed, at most 100 characters, and no control characters.
+    source_query: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$"
+            ),
+        ]
+        | None
+    ) = None
 
 
 class RunSummary(BaseModel):

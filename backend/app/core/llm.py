@@ -30,6 +30,10 @@ def get_client() -> OpenAI:
     if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"):
         import langfuse.openai  # noqa: F401
 
+    # The SDK's default timeout is 10 minutes, long enough for one hung call to
+    # hold a semaphore slot and stall every queued run behind it.
     return OpenAI(
-        api_key=settings.openai_api_key, base_url=settings.openai_api_base_url
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_api_base_url,
+        timeout=120,
     )
