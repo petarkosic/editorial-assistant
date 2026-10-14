@@ -1,4 +1,3 @@
-import json
 import os
 from datetime import datetime, timezone
 
@@ -34,23 +33,3 @@ def get_client() -> OpenAI:
     return OpenAI(
         api_key=settings.openai_api_key, base_url=settings.openai_api_base_url
     )
-
-
-def parse_json_response(text: str):
-    """Parse a JSON object/array from an LLM response, tolerating prose wrap."""
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-
-    for open_ch, close_ch in (("[", "]"), ("{", "}")):
-        start = text.find(open_ch)
-        end = text.rfind(close_ch) + 1
-
-        if start >= 0 and end > start:
-            try:
-                return json.loads(text[start:end])
-            except json.JSONDecodeError:
-                continue
-
-    raise ValueError("Could not extract JSON from response")

@@ -1,13 +1,12 @@
 from datetime import datetime
 
 from langfuse import observe
-from pydantic import BaseModel, Field
 
-from app.core.llm import get_client, parse_json_response
+from app.core.llm import get_client
 from app.core.settings import settings
 from app.research.schemas import ResearchBrief
 from app.scout.schemas import AnalysisResult
-from app.synthesis.schemas import ArticleDraft
+from app.synthesis.schemas import ArticleDraft, DraftOut
 
 SYSTEM_PROMPT = """You are a news writer at a wire service. Write a short news article from the research brief you are given.
 
@@ -29,16 +28,6 @@ Return ONLY valid JSON of this exact shape:
   "sources_cited": ["https://..."]
 }
 """
-
-
-class _DraftOut(BaseModel):
-    """What the model returns: only prose and citations, never server-owned fields."""
-
-    headline: str = Field(..., min_length=1)
-    lede: str = Field(..., min_length=1)
-    body: list[str] = Field(..., min_length=1)
-    key_points: list[str] = Field(default_factory=list)
-    sources_cited: list[str] = Field(default_factory=list)
 
 
 def _bullets(items: list[str]) -> str:
@@ -68,20 +57,18 @@ class SynthesisAgent:
             f"{_bullets(readable_sources)}"
         )
 
-        response = self.client.chat.completions.create(
+        response = self.client.chat.completions.parse(
             model=self.model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.3,
+            response_format=DraftOut,
         )
-
-        text = response.choices[0].message.content
-        if not text:
-            raise ValueError("Synthesis model returned an empty response")
-
-        out = _DraftOut.model_validate(parse_json_response(text))
+        out = response.choices[0].message.parsed
+        if out is None:
+            raise ValueError("Synthesis model returned no draft")
 
         # Anti-hallucination guard: drop any citation that isn't a page we read.
         allowed = set(readable_sources)

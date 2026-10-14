@@ -11,6 +11,17 @@ class NewsArticle(BaseModel):
     description: list[str] = Field(default_factory=list)
 
 
+class ScoutItem(BaseModel):
+    id: int
+    importance_score: int = Field(..., ge=1, le=10)
+    summary: str
+    reasoning: str | None = None
+
+
+class ScoutOut(BaseModel):
+    findings: list[ScoutItem]
+
+
 class AnalysisResult(BaseModel):
     importance_score: int = Field(..., ge=1, le=10)
     summary: str

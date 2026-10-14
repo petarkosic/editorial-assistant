@@ -4,12 +4,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from langfuse import observe
-from pydantic import BaseModel, Field
 
 from app.core.gnews import decode_google_news_url
-from app.core.llm import get_client, parse_json_response
+from app.core.llm import get_client
 from app.core.settings import settings
-from app.scout.schemas import AnalysisResult, NewsArticle, ScoutReport
+from app.scout.schemas import AnalysisResult, NewsArticle, ScoutOut, ScoutReport
 from app.scout.tools import NewsFetcherTool
 
 logger = logging.getLogger("app.scout.agent")
@@ -27,27 +26,20 @@ INSTRUCTIONS:
    - Provide a RELEVANCE SCORE from 1-10 (10 is most important).
    - Write a concise ONE-SENTENCE SUMMARY of the story's significance.
    - Include brief reasoning for your score.
-4. Return your analysis as a valid JSON array of objects. Do not repeat titles or links. If nothing is important, return [].
+4. Return a JSON object with a "findings" list. Do not repeat titles or links. If nothing is important, return an empty list.
 
 JSON FORMAT:
-[
-  {
-    "id": 3,
-    "importance_score": 8,
-    "summary": "A concise sentence explaining the story's impact and why it matters.",
-    "reasoning": "Brief explanation of why this score was assigned"
-  }
-]
+{
+  "findings": [
+    {
+      "id": 3,
+      "importance_score": 8,
+      "summary": "A concise sentence explaining the story's impact and why it matters.",
+      "reasoning": "Brief explanation of why this score was assigned"
+    }
+  ]
+}
 """
-
-
-class _ScoutItem(BaseModel):
-    """One finding as returned by the model. Only judgement, never article data."""
-
-    id: int
-    importance_score: int = Field(..., ge=1, le=10)
-    summary: str
-    reasoning: str | None = None
 
 
 class NewsScoutAgent:
@@ -74,27 +66,23 @@ class NewsScoutAgent:
             + json.dumps(articles_data, indent=2)
         )
 
-        response = self.client.chat.completions.create(
+        response = self.client.chat.completions.parse(
             model=self.model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.2,
+            response_format=ScoutOut,
         )
-        response_text = response.choices[0].message.content
-        if not response_text:
-            raise ValueError("Scout model returned an empty response")
-
-        analysis_data = parse_json_response(response_text)
-        if not isinstance(analysis_data, list):
-            raise ValueError("Scout model did not return a JSON array of findings")
+        analysis = response.choices[0].message.parsed
+        if analysis is None:
+            raise ValueError("Scout model returned no findings")
 
         articles_by_id = dict(enumerate(articles))
         seen: set[int] = set()
         results: list[AnalysisResult] = []
-        for raw in analysis_data:
-            item = _ScoutItem.model_validate(raw)
+        for item in analysis.findings:
             article = articles_by_id.get(item.id)
             if article is None or item.id in seen:
                 logger.warning(

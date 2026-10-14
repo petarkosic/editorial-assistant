@@ -1,6 +1,14 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class DraftOut(BaseModel):
+    headline: str = Field(..., min_length=1)
+    lede: str = Field(..., min_length=1)
+    body: list[str] = Field(..., min_length=1)
+    key_points: list[str] = Field(default_factory=list)
+    sources_cited: list[str] = Field(default_factory=list)
 
 
 class ArticleDraft(BaseModel):

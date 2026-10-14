@@ -2,7 +2,7 @@ import json
 
 from langfuse import observe
 
-from app.core.llm import date_context, get_client, parse_json_response
+from app.core.llm import date_context, get_client
 from app.core.settings import settings
 from app.judge.schemas import StageEvaluation
 from app.research.schemas import ResearchBrief
@@ -115,17 +115,20 @@ class Judge:
         self.model = model or settings.judge_model
 
     def _evaluate(self, system_prompt: str, user_prompt: str) -> StageEvaluation:
-        response = self.client.chat.completions.create(
+        response = self.client.chat.completions.parse(
             model=self.model,
             messages=[
                 {"role": "system", "content": system_prompt + date_context()},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.3,
+            response_format=StageEvaluation,
         )
-        data = parse_json_response(response.choices[0].message.content)
+        evaluation = response.choices[0].message.parsed
+        if evaluation is None:
+            raise ValueError("The judge returned no evaluation")
 
-        return StageEvaluation(**data)
+        return evaluation
 
     @observe(name="judge.evaluate_scout")
     def evaluate_scout(self, scout_report: ScoutReport) -> StageEvaluation:
