@@ -1,4 +1,5 @@
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, NamedTuple
@@ -74,6 +75,20 @@ _TOOLS = [
 ]
 
 _FINISH_TOOL_CHOICE = {"type": "function", "function": {"name": "finish_research"}}
+
+# Phrases that only make sense as instructions aimed at an AI. Deliberately
+# tight: loose ones ("act as", "you are") appear in ordinary news text. This
+# catches lazy prompt injection; it is a first filter, not the only defence.
+_INJECTION_RE = re.compile(
+    r"(ignore|disregard|forget)\s+(all\s+|any\s+|the\s+|your\s+)?"
+    r"(previous|prior|above|earlier)\s+(instructions|prompts?|rules)"
+    r"|new\s+instructions\s*:"
+    r"|you\s+are\s+now\s+(a|an|in)\b"
+    r"|(reveal|print|show|repeat)\s+(me\s+)?your\s+(system\s+)?prompt"
+    r"|do\s+not\s+(tell|inform)\s+the\s+(user|editor)"
+    r"|</?\s*(system|assistant)\s*>",
+    re.IGNORECASE,
+)
 
 # Bounded follow-up pass: try to resolve a couple of the brief's own open
 # questions before returning it. Capped low and on its own budget (separate
@@ -175,6 +190,14 @@ def _run_io_tool(name: str, args: dict, tools: Tools):
         )
 
     text, doc = tools.fetch(url.strip())
+    if doc.fetch_status == "not_allowed":
+        return (text, doc), json.dumps(
+            {
+                "error": "That URL was not fetched: only URLs from the starting "
+                "links or from search results can be fetched. Search for it "
+                "first, or pick one of those URLs."
+            }
+        )
 
     return (text, doc), json.dumps(
         {"untrusted_fetched_text": text, "fetch_status": doc.fetch_status}
@@ -234,21 +257,62 @@ class ResearchAgent:
         self.last_trace = []
         sources: list[SourceDocument] = []
 
+        starting_links = _starting_links(finding)
+
+        # The model may only fetch URLs it was given or that a search returned.
+        # The prompt says so too, but this is the check that actually holds.
+        allowed_urls = set(starting_links)
+
+        # Shown to the editor in the brief's fact-check flags.
+        injection_flags: list[str] = []
+
+        def search_checked(query: str) -> list[dict]:
+            kept = []
+            for result in self._search(query):
+                if _INJECTION_RE.search(f"{result['title']} {result['snippet']}"):
+                    injection_flags.append(
+                        f"Dropped search result {result['url']}: it contained text "
+                        "that looks like instructions to an AI (possible prompt injection)."
+                    )
+                    continue
+
+                allowed_urls.add(result["url"])
+                kept.append(result)
+
+            return kept
+
         # One fetch per URL for the whole run, follow-up pass included: asking
         # again for a page that was blocked or already read gets the same answer.
         fetched: dict[str, tuple[str, SourceDocument]] = {}
 
         def fetch_once(url: str) -> tuple[str, SourceDocument]:
-            if url not in fetched:
-                fetched[url] = self._fetch(url)
+            if url in fetched:
+                return fetched[url]
+
+            if url not in allowed_urls:
+                fetched[url] = (
+                    "",
+                    SourceDocument(url=url, fetch_status="not_allowed", char_count=0),
+                )
+                return fetched[url]
+
+            text, doc = self._fetch(url)
+            if _INJECTION_RE.search(text):
+                injection_flags.append(
+                    f"Dropped {url}: the page contained text that looks like "
+                    "instructions to an AI (possible prompt injection)."
+                )
+                text, doc = "", SourceDocument(url=url, fetch_status="blocked", char_count=0)
+
+            fetched[url] = (text, doc)
 
             return fetched[url]
 
-        self.tools = Tools(search=self._search, fetch=fetch_once)
+        self.tools = Tools(search=search_checked, fetch=fetch_once)
         messages: list[dict] = [
             {
                 "role": "system",
-                "content": _system_prompt(finding, _starting_links(finding)),
+                "content": _system_prompt(finding, starting_links),
             },
             {"role": "user", "content": "Begin researching this story now."},
         ]
@@ -288,6 +352,11 @@ class ResearchAgent:
             )
             if followup_args is not None:
                 args = followup_args
+
+        args["fact_check_flags"] = [
+            *args.get("fact_check_flags", []),
+            *dict.fromkeys(injection_flags),
+        ]
 
         return self._build_brief(args, sources)
 

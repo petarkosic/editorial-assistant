@@ -3,7 +3,7 @@ from pydantic import BaseModel
 
 class SourceDocument(BaseModel):
     url: str
-    fetch_status: str  # "ok" | "blocked" | "error" | "skipped"
+    fetch_status: str  # "ok" | "blocked" | "error" | "skipped" | "not_allowed"
     char_count: int = 0
 
 
