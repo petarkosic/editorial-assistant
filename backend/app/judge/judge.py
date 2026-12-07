@@ -5,7 +5,7 @@ from langfuse import observe
 from app.core.errors import UserFacingError
 from app.core.llm import date_context, get_client
 from app.core.settings import settings
-from app.judge.schemas import StageEvaluation
+from app.judge.schemas import JudgeOut, StageEvaluation
 from app.research.schemas import ResearchBrief
 from app.scout.schemas import AnalysisResult, ScoutReport
 from app.synthesis.schemas import ArticleDraft
@@ -26,7 +26,6 @@ Evaluate the report as a whole on these criteria, each scored 1-5 (5 = excellent
 
 Return ONLY valid JSON of this exact shape:
 {
-  "overall_score": 4.2,
   "scores": [
     {"criterion": "Importance Score Accuracy", "score": 4, "reasoning": "..."},
     {"criterion": "Summary Quality", "score": 4, "reasoning": "..."},
@@ -61,7 +60,6 @@ Evaluate the brief on these criteria, each scored 1-5 (5 = excellent):
 
 Return ONLY valid JSON of this exact shape:
 {
-  "overall_score": 4.1,
   "scores": [
     {"criterion": "Grounding", "score": 4, "reasoning": "..."},
     {"criterion": "Coverage", "score": 4, "reasoning": "..."},
@@ -93,7 +91,6 @@ Evaluate the draft on these criteria, each scored 1-5 (5 = excellent):
 
 Return ONLY valid JSON of this exact shape:
 {
-  "overall_score": 4.1,
   "scores": [
     {"criterion": "Fidelity to Brief", "score": 4, "reasoning": "..."},
     {"criterion": "No Fabrication", "score": 4, "reasoning": "..."},
@@ -131,14 +128,17 @@ class Judge:
                 {"role": "system", "content": system_prompt + _UNTRUSTED_RULE + date_context()},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.3,
-            response_format=StageEvaluation,
+            temperature=settings.judge_temperature,
+            response_format=JudgeOut,
         )
-        evaluation = response.choices[0].message.parsed
-        if evaluation is None:
+        out = response.choices[0].message.parsed
+        if out is None or not out.scores:
             raise UserFacingError("The judge returned no evaluation. Try again.")
 
-        return evaluation
+        return StageEvaluation(
+            overall_score=round(sum(s.score for s in out.scores) / len(out.scores), 2),
+            **out.model_dump(),
+        )
 
     @observe(name="judge.evaluate_scout")
     def evaluate_scout(self, scout_report: ScoutReport) -> StageEvaluation:

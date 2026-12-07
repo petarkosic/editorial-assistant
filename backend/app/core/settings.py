@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     synthesis_concurrency: int = 2
     research_max_tool_calls: int = 6
 
+    # Low on purpose: repeated runs on the same input should score alike.
+    judge_temperature: float = 0.0
+    research_temperature: float = 0.2
+
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]

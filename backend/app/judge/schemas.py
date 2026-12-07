@@ -7,8 +7,17 @@ class EvaluationScore(BaseModel):
     reasoning: str
 
 
+class JudgeOut(BaseModel):
+    """What the model returns. No overall score: code computes it from `scores`."""
+
+    scores: list[EvaluationScore]
+    strengths: list[str]
+    weaknesses: list[str]
+    suggestions: str
+
+
 class StageEvaluation(BaseModel):
-    """What the judge returns for one stage."""
+    """A judged stage: the model's output plus the overall score computed from it."""
 
     overall_score: float = Field(..., ge=1, le=5)
     scores: list[EvaluationScore]
