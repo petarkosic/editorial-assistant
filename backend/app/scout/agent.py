@@ -5,6 +5,7 @@ from datetime import datetime
 
 from langfuse import observe
 
+from app.core.errors import UserFacingError
 from app.core.gnews import decode_google_news_url
 from app.core.llm import get_client
 from app.core.settings import settings
@@ -80,7 +81,7 @@ class NewsScoutAgent:
         )
         analysis = response.choices[0].message.parsed
         if analysis is None:
-            raise ValueError("Scout model returned no findings")
+            raise UserFacingError("Scout model returned no findings. Try again.")
 
         articles_by_id = dict(enumerate(articles))
         seen: set[int] = set()
@@ -119,7 +120,7 @@ class NewsScoutAgent:
         """
         articles = self.news_fetcher.fetch_news_from_rss(rss_url)
         if not articles:
-            raise RuntimeError("No news articles found in the feed.")
+            raise UserFacingError("No news articles found in the feed.")
 
         analyses = self.analyze_articles(articles)
         important = [r for r in analyses if r.importance_score >= 5]

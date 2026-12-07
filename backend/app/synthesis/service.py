@@ -1,7 +1,7 @@
 import logging
 import uuid
 
-from app.core.errors import friendly_error
+from app.core.errors import UserFacingError, friendly_error
 from app.core.statuses import StoryStatus
 from app.core.timing import now
 from app.db.models import Story
@@ -36,7 +36,7 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
 
             brief = await research_repo.get_research_brief(session, story.id)
             if brief is None:
-                raise RuntimeError("There is no research brief to write from.")
+                raise UserFacingError("There is no research brief to write from.")
 
             finding = AnalysisResult.model_validate(story.finding)
 

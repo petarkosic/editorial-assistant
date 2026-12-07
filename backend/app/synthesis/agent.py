@@ -2,6 +2,7 @@ from datetime import datetime
 
 from langfuse import observe
 
+from app.core.errors import UserFacingError
 from app.core.llm import get_client
 from app.core.settings import settings
 from app.research.schemas import ResearchBrief
@@ -71,7 +72,7 @@ class SynthesisAgent:
         )
         out = response.choices[0].message.parsed
         if out is None:
-            raise ValueError("Synthesis model returned no draft")
+            raise UserFacingError("Synthesis model returned no draft. Try again.")
 
         # Anti-hallucination guard: drop any citation that isn't a page we read.
         allowed = set(readable_sources)

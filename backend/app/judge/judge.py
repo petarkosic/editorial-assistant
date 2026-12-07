@@ -2,6 +2,7 @@ import json
 
 from langfuse import observe
 
+from app.core.errors import UserFacingError
 from app.core.llm import date_context, get_client
 from app.core.settings import settings
 from app.judge.schemas import StageEvaluation
@@ -135,7 +136,7 @@ class Judge:
         )
         evaluation = response.choices[0].message.parsed
         if evaluation is None:
-            raise ValueError("The judge returned no evaluation")
+            raise UserFacingError("The judge returned no evaluation. Try again.")
 
         return evaluation
 

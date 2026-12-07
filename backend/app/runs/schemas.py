@@ -4,7 +4,7 @@ from typing import Literal
 
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 
 from app.judge.schemas import EvaluationOut
 from app.stories.schemas import StoryOut
@@ -22,6 +22,13 @@ class CreateRunRequest(BaseModel):
         ]
         | None
     ) = None
+
+    @model_validator(mode="after")
+    def _query_required_for_category_and_search(self):
+        if self.source_kind in ("category", "search") and not self.source_query:
+            raise ValueError("source_query is required for category and search runs")
+
+        return self
 
 
 class RunSummary(BaseModel):
