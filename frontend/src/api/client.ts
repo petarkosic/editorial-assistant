@@ -12,7 +12,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	if (!res.ok) {
 		let detail: unknown = null;
 		try {
-			detail = await res.json();
+			const body = await res.json();
+			// api sends {"detail": "..."}; keep just the message when it is text.
+			detail = typeof body?.detail === 'string' ? body.detail : body;
 		} catch {
 			// no JSON body
 		}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StoryDetail } from '../../../api/runs';
+import { ApiError } from '../../../api/types';
 import {
 	Badge,
 	Button,
@@ -12,6 +13,7 @@ import {
 import {
 	useApproveStory,
 	useReconsiderStory,
+	useReevaluateStory,
 	useRetryStory,
 	useSelectStories,
 	useStory,
@@ -77,6 +79,7 @@ export function StoryPanel({
 	const approve = useApproveStory(runId, storyId);
 	const retry = useRetryStory(runId, storyId);
 	const reconsider = useReconsiderStory(runId, storyId);
+	const reevaluate = useReevaluateStory(runId, storyId);
 	const selectOne = useSelectStories(runId);
 	const [scorecardOpen, setScorecardOpen] = useState(false);
 
@@ -227,35 +230,54 @@ export function StoryPanel({
 						seconds={story.research_seconds}
 					/>
 
-					{story.research_evaluation && (
-						<section>
-							<div className={styles.scoreRow}>
-								<Badge
-									tone={scoreTone(story.research_evaluation.overall_score)}
-								>
-									{story.research_evaluation.overall_score.toFixed(1)}/5
-								</Badge>
-								<Button
-									variant='ghost'
-									size='sm'
-									aria-expanded={scorecardOpen}
-									onClick={() => setScorecardOpen((v) => !v)}
-								>
-									{scorecardOpen ? 'Hide scorecard' : 'Show scorecard details'}
-								</Button>
-							</div>
-							{scorecardOpen && (
-								<ul className={styles.reveal}>
-									{story.research_evaluation.scores.map((s) => (
-										<li key={s.criterion}>
-											<strong>{s.criterion}</strong>: {s.score}/5 —{' '}
-											{s.reasoning}
-										</li>
-									))}
-								</ul>
+					<section>
+						<div className={styles.scoreRow}>
+							{story.research_evaluation && (
+								<>
+									<Badge
+										tone={scoreTone(story.research_evaluation.overall_score)}
+									>
+										{story.research_evaluation.overall_score.toFixed(1)}/5
+									</Badge>
+									<Button
+										variant='ghost'
+										size='sm'
+										aria-expanded={scorecardOpen}
+										onClick={() => setScorecardOpen((v) => !v)}
+									>
+										{scorecardOpen
+											? 'Hide scorecard'
+											: 'Show scorecard details'}
+									</Button>
+								</>
 							)}
-						</section>
-					)}
+							<Button
+								variant='ghost'
+								size='sm'
+								onClick={() => reevaluate.mutate()}
+								isLoading={reevaluate.isPending}
+							>
+								{story.research_evaluation ? 'Re-evaluate' : 'Evaluate'}
+							</Button>
+						</div>
+						{reevaluate.isError && (
+							<p role='alert'>
+								{reevaluate.error instanceof ApiError &&
+								typeof reevaluate.error.detail === 'string'
+									? reevaluate.error.detail
+									: "Couldn't evaluate the brief. Try again."}
+							</p>
+						)}
+						{story.research_evaluation && scorecardOpen && (
+							<ul className={styles.reveal}>
+								{story.research_evaluation.scores.map((s) => (
+									<li key={s.criterion}>
+										<strong>{s.criterion}</strong>: {s.score}/5 — {s.reasoning}
+									</li>
+								))}
+							</ul>
+						)}
+					</section>
 
 					<div className={styles.actions}>
 						<Button
