@@ -10,6 +10,15 @@ class SourceDocument(BaseModel):
     excerpt: str = Field(default="", exclude=True)
 
 
+class FinishArgs(BaseModel):
+    """The validated arguments of the model's `finish_research` call."""
+
+    background: str
+    key_facts: list[str]
+    open_questions: list[str]
+    fact_check_flags: list[str]
+
+
 class ResearchBrief(BaseModel):
     background: str
     key_facts: list[str]
