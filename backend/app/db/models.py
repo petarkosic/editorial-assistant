@@ -189,6 +189,8 @@ class BriefSourceRecord(Base):
     url: Mapped[str] = mapped_column(Text, nullable=False)
     fetch_status: Mapped[str] = mapped_column(String, nullable=False)
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # The fetched page text (capped by the fetcher). NULL for briefs saved before it was kept.
+    excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ResearchToolCallRecord(Base):
@@ -237,6 +239,16 @@ class ArticleDraftRecord(Base):
 
 class Evaluation(Base):
     __tablename__ = "evaluations"
+    # One evaluation per stage; scout rows have story_id NULL, hence NULLS NOT DISTINCT.
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "story_id",
+            "stage",
+            name="uq_evaluations_run_story_stage",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     run_id: Mapped[uuid.UUID] = mapped_column(

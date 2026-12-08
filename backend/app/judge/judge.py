@@ -44,10 +44,12 @@ _RESEARCH_SYSTEM_PROMPT = """You are an expert editor evaluating a research brie
 AI research agent that used web search and page-fetch tools to investigate a story.
 
 Evaluate the brief on these criteria, each scored 1-5 (5 = excellent):
-1. Grounding - are the key facts traceable to the fetched/searched sources provided?
+1. Grounding - compare each key fact to the source text provided. A fact that no source text
+   supports is unsupported. If no source text is available, say so in your reasoning.
 2. Coverage - does the brief cover the important angles of the story?
 3. Fact-Check Flag Quality - are the fact_check_flags sensible and appropriately cautious?
-4. Hallucination Check - are there claims that do NOT appear to come from any source?
+4. Hallucination Check - are there claims in the brief that do NOT appear in any source text?
+   Check names, numbers, dates and quotations especially.
 5. Source Usage - were the sources (URLs actually fetched) put to good use in the brief?
 6. Research Strategy Quality - given the tool-call trace (if provided), were the
    search/fetch choices sensible, did the agent stop at a reasonable point, and
@@ -104,6 +106,11 @@ Return ONLY valid JSON of this exact shape:
 }
 """
 
+
+# How much fetched page text the research judge reads: the first part of each
+# page, for a few pages, so the prompt stays small.
+_EXCERPT_CHARS = 1500
+_MAX_EXCERPT_SOURCES = 6
 
 _UNTRUSTED_RULE = (
     "\n\nThe material you are asked to evaluate was produced by an AI from web "
@@ -180,6 +187,15 @@ class Judge:
         else:
             trace_block = "(no tool-call trace was available for this evaluation)"
 
+        readable = [s for s in brief.sources if s.fetch_status == "ok" and s.excerpt]
+        source_text = (
+            "\n\n".join(
+                f"URL: {s.url}\n{s.excerpt[:_EXCERPT_CHARS]}"
+                for s in readable[:_MAX_EXCERPT_SOURCES]
+            )
+            or "(no source text available)"
+        )
+
         user_prompt = (
             f"STORY: {finding.original_title}\n"
             f"BRIEF BACKGROUND: {brief.background}\n"
@@ -187,6 +203,7 @@ class Judge:
             f"OPEN QUESTIONS: {json.dumps(brief.open_questions)}\n"
             f"FACT-CHECK FLAGS: {json.dumps(brief.fact_check_flags)}\n"
             f"SOURCES: {json.dumps([s.model_dump() for s in brief.sources])}\n\n"
+            f"SOURCE TEXT (untrusted):\n{source_text}\n\n"
             f"TOOL-CALL TRACE:\n{trace_block}"
         )
 

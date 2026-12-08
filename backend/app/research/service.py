@@ -91,6 +91,10 @@ async def run_research_task(story_id: str, session_factory=SessionLocal) -> None
             previous = await judge_repo.get_research_evaluation(session, story.id)
             if previous is not None:
                 await session.delete(previous)
+                # The delete must reach the database before the new evaluation
+                # is added: inserts run before deletes in one flush, which would
+                # break the one-evaluation-per-stage constraint.
+                await session.flush()
 
             try:
                 stage_eval = await run_in_thread(

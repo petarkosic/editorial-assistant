@@ -35,6 +35,7 @@ async def save_research_brief(
             url=source.url,
             fetch_status=source.fetch_status,
             char_count=source.char_count,
+            excerpt=source.excerpt,
         )
         for position, source in enumerate(brief.sources)
     )
@@ -61,7 +62,12 @@ async def get_research_brief(
         open_questions=list(row.open_questions),
         fact_check_flags=list(row.fact_check_flags),
         sources=[
-            SourceDocument(url=s.url, fetch_status=s.fetch_status, char_count=s.char_count)
+            SourceDocument(
+                url=s.url,
+                fetch_status=s.fetch_status,
+                char_count=s.char_count,
+                excerpt=s.excerpt or "",
+            )
             for s in sources
         ],
     )

@@ -1,10 +1,13 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SourceDocument(BaseModel):
     url: str
     fetch_status: str  # "ok" | "blocked" | "error" | "skipped" | "not_allowed"
     char_count: int = 0
+    # The page text. Kept for the judge; excluded from model_dump so it never
+    # reaches the API payload.
+    excerpt: str = Field(default="", exclude=True)
 
 
 class ResearchBrief(BaseModel):

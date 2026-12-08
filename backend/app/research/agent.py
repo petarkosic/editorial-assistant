@@ -437,7 +437,7 @@ class ResearchAgent:
                         and result is not None
                         and all(s.url != result[1].url for s in sources)
                     ):
-                        sources.append(result[1])
+                        sources.append(result[1].model_copy(update={"excerpt": result[0]}))
                 elif name == "finish_research":
                     result = args
                     tool_content = "acknowledged"

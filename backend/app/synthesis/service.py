@@ -48,6 +48,8 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
             previous = await judge_repo.get_story_evaluation(session, story.id, "draft")
             if previous is not None:
                 await session.delete(previous)
+                # Flush now so the delete lands before the new evaluation is added.
+                await session.flush()
 
             try:
                 stage_eval = await run_in_thread(Judge().evaluate_draft, draft, brief)
