@@ -1,8 +1,11 @@
+import logging
 import uuid
+from collections.abc import Collection
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import friendly_error
 from app.core.statuses import RunStatus, StoryStatus
 from app.core.timing import elapsed_seconds
 from app.db.models import Story
@@ -21,7 +24,22 @@ from app.stories.schemas import StoryDetail, UpdateDraftRequest
 from app.synthesis import repository as synthesis_repo
 from app.synthesis.service import enqueue_synthesis_for_story
 
+logger = logging.getLogger("app.stories.router")
+
 router = APIRouter(prefix="/runs/{run_id}/stories", tags=["stories"])
+
+
+async def _transition_or_409(
+    session, story: Story, from_statuses: Collection[str], to_status: str, action: str
+) -> None:
+    """Move the story to `to_status`, or raise 409 if another request got there first."""
+    if await repo.transition_story(session, story.id, from_statuses, to_status):
+        return
+
+    await session.rollback()
+    await session.refresh(story)
+
+    raise HTTPException(409, detail=f"cannot {action} a story in status {story.status!r}")
 
 
 async def _load_story_or_404(session, run_id: str, story_id: str) -> Story:
@@ -91,16 +109,23 @@ async def approve_story(
     story = await _load_story_or_404(session, run_id, story_id)
 
     if story.status == StoryStatus.RESEARCH_READY:
-        story.status = StoryStatus.SYNTHESIZING
-        await session.commit()
-
-        enqueue_synthesis_for_story(str(story.id))
+        from_status, to_status = StoryStatus.RESEARCH_READY, StoryStatus.SYNTHESIZING
     elif story.status == StoryStatus.DRAFT_READY:
-        story.status = StoryStatus.APPROVED
-        await recompute_run_status(session, story.run_id)
-        await session.commit()
+        from_status, to_status = StoryStatus.DRAFT_READY, StoryStatus.APPROVED
     else:
         raise HTTPException(409, detail=f"cannot approve a story in status {story.status!r}")
+
+    await _transition_or_409(session, story, {from_status}, to_status, "approve")
+
+    if to_status == StoryStatus.APPROVED:
+        await recompute_run_status(session, story.run_id)
+
+    await session.commit()
+
+    if to_status == StoryStatus.SYNTHESIZING:
+        enqueue_synthesis_for_story(str(story.id))
+
+    await session.refresh(story)
 
     return await _story_detail_response(session, story)
 
@@ -112,10 +137,17 @@ async def reject_story(
     story = await _load_story_or_404(session, run_id, story_id)
     if story.status not in (StoryStatus.RESEARCH_READY, StoryStatus.DRAFT_READY):
         raise HTTPException(409, detail=f"cannot reject a story in status {story.status!r}")
-    story.status = StoryStatus.REJECTED
-    await recompute_run_status(session, story.run_id)
 
+    await _transition_or_409(
+        session,
+        story,
+        {StoryStatus.RESEARCH_READY, StoryStatus.DRAFT_READY},
+        StoryStatus.REJECTED,
+        "reject",
+    )
+    await recompute_run_status(session, story.run_id)
     await session.commit()
+    await session.refresh(story)
 
     return await _story_detail_response(session, story)
 
@@ -130,8 +162,12 @@ async def reconsider_story(
         raise HTTPException(409, detail=f"cannot reconsider a story in status {story.status!r}")
 
     draft = await synthesis_repo.get_article_draft(session, story.id)
-    story.status = (
-        StoryStatus.DRAFT_READY if draft is not None else StoryStatus.RESEARCH_READY
+    await _transition_or_409(
+        session,
+        story,
+        {StoryStatus.REJECTED},
+        StoryStatus.DRAFT_READY if draft is not None else StoryStatus.RESEARCH_READY,
+        "reconsider",
     )
 
     run = await runs_repo.get_run(session, story.run_id)
@@ -139,6 +175,7 @@ async def reconsider_story(
         run.status = RunStatus.IN_PROGRESS
 
     await session.commit()
+    await session.refresh(story)
 
     return await _story_detail_response(session, story)
 
@@ -151,21 +188,24 @@ async def retry_story(
     if story.status != StoryStatus.FAILED:
         raise HTTPException(409, detail=f"cannot retry a story in status {story.status!r}")
 
+    # A story that already has a brief failed while writing: put it back at the
+    # approval step rather than silently re-running synthesis without a click.
+    has_brief = await research_repo.get_research_brief(session, story.id) is not None
+    to_status = StoryStatus.RESEARCH_READY if has_brief else StoryStatus.RESEARCHING
+
+    await _transition_or_409(session, story, {StoryStatus.FAILED}, to_status, "retry")
+
     story.error = None
     run = await runs_repo.get_run(session, story.run_id)
     if run is not None and run.status == RunStatus.DONE:
         run.status = RunStatus.IN_PROGRESS
 
-    # A story that already has a brief failed while writing: put it back at the
-    # approval step rather than silently re-running synthesis without a click.
-    if await research_repo.get_research_brief(session, story.id) is not None:
-        story.status = StoryStatus.RESEARCH_READY
-        await session.commit()
-    else:
-        story.status = StoryStatus.RESEARCHING
-        await session.commit()
+    await session.commit()
 
-        enqueue(run_research_task(str(story.id)))
+    if to_status == StoryStatus.RESEARCHING:
+        enqueue(run_research_task(str(story.id)), key=f"research:{story.id}")
+
+    await session.refresh(story)
 
     return await _story_detail_response(session, story)
 
@@ -185,7 +225,11 @@ async def evaluate_story(
     finding = AnalysisResult.model_validate(story.finding)
     trace = await research_repo.get_tool_calls(session, story.id) or None
 
-    stage_eval = await run_in_thread(Judge().evaluate_research, brief, finding, trace)
+    try:
+        stage_eval = await run_in_thread(Judge().evaluate_research, brief, finding, trace)
+    except Exception as exc:
+        logger.exception("research evaluation failed for story %s", story.id)
+        raise HTTPException(502, detail=friendly_error(exc))
 
     existing = await judge_repo.get_research_evaluation(session, story.id)
     if existing is not None:

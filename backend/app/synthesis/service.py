@@ -79,4 +79,8 @@ async def run_synthesis_task(story_id: str, session_factory=SessionLocal) -> Non
 
 def enqueue_synthesis_for_story(story_id: str) -> None:
     """Fire-and-forget; the caller has already set status `synthesizing`."""
-    enqueue(run_synthesis_task(story_id), SYNTHESIS_SEMAPHORE)
+    enqueue(
+        run_synthesis_task(story_id),
+        SYNTHESIS_SEMAPHORE,
+        key=f"synthesis:{story_id}",
+    )

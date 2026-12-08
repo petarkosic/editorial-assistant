@@ -15,6 +15,8 @@ RESEARCH_SEMAPHORE = asyncio.Semaphore(settings.research_concurrency)
 SYNTHESIS_SEMAPHORE = asyncio.Semaphore(settings.synthesis_concurrency)
 
 _background_tasks: set[asyncio.Task] = set()
+# Keys of tasks that are queued or running, so the same job is not started twice.
+_active_keys: set[str] = set()
 
 
 async def _bounded(coro, semaphore):
@@ -22,12 +24,28 @@ async def _bounded(coro, semaphore):
         return await coro
 
 
-def enqueue(coro, semaphore: asyncio.Semaphore | None = None) -> asyncio.Task:
+def enqueue(
+    coro, semaphore: asyncio.Semaphore | None = None, key: str | None = None
+) -> asyncio.Task | None:
     """Schedule a coroutine on the running loop behind a concurrency semaphore
-    (the shared scout/research one unless another is given)."""
+    (the shared scout/research one unless another is given).
+
+    With a `key`, a second call while a task with that key is still queued or
+    running does nothing and returns None. This only knows about this process.
+    """
+    if key is not None:
+        if key in _active_keys:
+            coro.close()  # never awaited; closing it avoids a warning
+
+            return None
+
+        _active_keys.add(key)
+
     task = asyncio.create_task(_bounded(coro, semaphore or RESEARCH_SEMAPHORE))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+    if key is not None:
+        task.add_done_callback(lambda _task: _active_keys.discard(key))
 
     return task
 

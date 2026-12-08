@@ -149,4 +149,4 @@ async def enqueue_research_for_run(session, run_id) -> None:
     await session.commit()
 
     for story in stories:
-        enqueue(run_research_task(str(story.id)))
+        enqueue(run_research_task(str(story.id)), key=f"research:{story.id}")
