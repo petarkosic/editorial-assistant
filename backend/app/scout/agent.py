@@ -111,14 +111,16 @@ class NewsScoutAgent:
         return results
 
     @observe(name="scout.generate_report")
-    def generate_scout_report(self, rss_url: str) -> ScoutReport:
-        """Raises on any failure (feed, LLM call, bad response).
+    def generate_scout_report(self, rss_url: str, max_articles: int) -> ScoutReport:
+        """Read up to `max_articles` articles from the feed and rank them.
+
+        Raises on any failure (feed, LLM call, bad response).
 
         An empty `important_findings` therefore always means the scout ran and
         found nothing important - never that it failed. `original_link` is still
         the raw Google News link; call `resolve_original_links` for the real URL.
         """
-        articles = self.news_fetcher.fetch_news_from_rss(rss_url)
+        articles = self.news_fetcher.fetch_news_from_rss(rss_url, max_articles)
         if not articles:
             raise UserFacingError("No news articles found in the feed.")
 

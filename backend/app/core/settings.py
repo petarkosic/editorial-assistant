@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     synthesis_model: str = "gemini-3.5-flash-lite"
     judge_model: str = "gemini-3.5-flash-lite"
 
+    scout_max_articles: int = 5
+
     research_concurrency: int = 3
     synthesis_concurrency: int = 2
     research_max_tool_calls: int = 6

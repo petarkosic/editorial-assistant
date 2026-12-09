@@ -1,8 +1,16 @@
 import datetime
+import logging
 import feedparser
+import requests
 from bs4 import BeautifulSoup
 from typing import List
+from app.core.errors import UserFacingError
 from app.scout.schemas import NewsArticle
+
+logger = logging.getLogger("app.scout.tools")
+
+# How long to wait for the feed before giving up.
+_FEED_TIMEOUT_SECONDS = 10
 
 def extract_hrefs_from_description(description: str) -> List[str]:
     if not description:
@@ -17,22 +25,25 @@ class NewsFetcherTool:
     """Tool to fetch news from RSS feeds"""
 
     @staticmethod
-    def fetch_news_from_rss(rss_url: str, max_articles: int = 5) -> List[NewsArticle]:
+    def fetch_news_from_rss(rss_url: str, max_articles: int) -> List[NewsArticle]:
         """Fetch news articles from an RSS feed"""
 
-        feed = feedparser.parse(rss_url)
+        try:
+            response = requests.get(
+                rss_url,
+                headers={"User-Agent": "editorial-assistant/0.1"},
+                timeout=_FEED_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+        except requests.RequestException:
+            logger.exception("could not download feed %s", rss_url)
+            raise UserFacingError("Couldn't load the news feed. Try again shortly.")
 
-        if feed.entries is None:
-            print("No news articles found in the feed.")
-            
-            return []
-        
+        feed = feedparser.parse(response.content)
+
         articles = []
 
-        for i, entry in enumerate(feed.entries[:max_articles]):
-            if i >= max_articles:
-                break
-
+        for entry in feed.entries[:max_articles]:
             article = NewsArticle(
                 title=entry.title,
                 link=entry.link,

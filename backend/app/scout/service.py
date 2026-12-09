@@ -3,6 +3,7 @@ import logging
 import uuid
 
 from app.core.errors import friendly_error
+from app.core.settings import settings
 from app.core.statuses import RunStatus
 from app.core.timing import now
 from app.db.models import Run, Story
@@ -34,7 +35,10 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
 
             rss_url = build_rss_url(run.source_kind, run.source_query)
             agent = NewsScoutAgent()
-            report = await run_in_thread(agent.generate_scout_report, rss_url)
+            
+            report = await run_in_thread(
+                agent.generate_scout_report, rss_url, settings.scout_max_articles
+            )
 
             # The judge reads scores and summaries, never links, so it can run
             # while the links are being decoded.
