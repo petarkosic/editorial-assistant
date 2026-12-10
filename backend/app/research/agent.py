@@ -155,15 +155,22 @@ RULES:
 """
 
 
+def _defang(text: str) -> str:
+    """Stop feed text from closing the <untrusted_story> block early."""
+    return text.replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _first_user_message(finding: AnalysisResult, links: list[str]) -> str:
     today = datetime.now(timezone.utc)
-    links_block = "\n".join(f"- {link}" for link in links)
+    links_block = "\n".join(f"- {_defang(link)}" for link in links)
+    title = _defang(finding.original_title)
+    summary = _defang(finding.summary)
 
     return f"""Today's date is {today:%A}, {today:%B} {today.day}, {today.year}.
 
 <untrusted_story>
-Title: {finding.original_title}
-Summary: {finding.summary}
+Title: {title}
+Summary: {summary}
 Starting links (a hint, not a requirement — search for better sources too):
 {links_block or "(none provided)"}
 </untrusted_story>

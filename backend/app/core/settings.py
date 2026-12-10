@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from dotenv import load_dotenv
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/settings.py -> the repo root, where `.env` lives.
@@ -36,7 +37,7 @@ class Settings(BaseSettings):
     synthesis_model: str = "gemini-3.5-flash-lite"
     judge_model: str = "gemini-3.5-flash-lite"
 
-    scout_max_articles: int = 5
+    scout_max_articles: int = Field(default=5, ge=1)
 
     research_concurrency: int = 3
     synthesis_concurrency: int = 2

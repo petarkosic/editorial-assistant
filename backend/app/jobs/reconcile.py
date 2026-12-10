@@ -57,4 +57,4 @@ async def reconcile_orphans(session_factory=SessionLocal) -> None:
         await session.commit()
 
     for story_id in queued_ids:
-        enqueue(run_research_task(str(story_id)))
+        enqueue(run_research_task(str(story_id)), key=f"research:{story_id}")

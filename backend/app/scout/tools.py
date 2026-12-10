@@ -43,7 +43,16 @@ class NewsFetcherTool:
 
         articles = []
 
-        for entry in feed.entries[:max_articles]:
+        for entry in feed.entries:
+            if len(articles) >= max_articles:
+                break
+
+            # An item without a title or link is unusable; skip it rather than
+            # failing the whole run.
+            if not getattr(entry, "title", None) or not getattr(entry, "link", None):
+                logger.warning("skipping feed entry without title or link")
+                continue
+
             article = NewsArticle(
                 title=entry.title,
                 link=entry.link,
