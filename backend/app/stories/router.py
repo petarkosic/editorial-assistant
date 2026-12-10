@@ -3,6 +3,7 @@ import uuid
 from collections.abc import Collection
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import friendly_error
@@ -10,7 +11,7 @@ from app.core.statuses import RunStatus, StoryStatus
 from app.core.timing import elapsed_seconds
 from app.db.models import Story
 from app.db.session import get_session
-from app.jobs.runner import enqueue, run_in_thread
+from app.jobs.runner import enqueue, is_active, run_in_thread
 from app.judge import repository as judge_repo
 from app.judge.judge import Judge
 from app.judge.schemas import EvaluationOut
@@ -40,6 +41,14 @@ async def _transition_or_409(
     await session.refresh(story)
 
     raise HTTPException(409, detail=f"cannot {action} a story in status {story.status!r}")
+
+
+def _409_if_task_active(key: str) -> None:
+    """A failed task sets its story to `failed` a moment before its key is freed.
+    Starting a new task in that gap would be dropped as a duplicate and leave the
+    story stuck, so ask the user to try again."""
+    if is_active(key):
+        raise HTTPException(409, detail="The previous attempt is still finishing. Try again in a moment.")
 
 
 async def _load_story_or_404(session, run_id: str, story_id: str) -> Story:
@@ -114,6 +123,9 @@ async def approve_story(
         from_status, to_status = StoryStatus.DRAFT_READY, StoryStatus.APPROVED
     else:
         raise HTTPException(409, detail=f"cannot approve a story in status {story.status!r}")
+
+    if to_status == StoryStatus.SYNTHESIZING:
+        _409_if_task_active(f"synthesis:{story.id}")
 
     await _transition_or_409(session, story, {from_status}, to_status, "approve")
 
@@ -193,6 +205,9 @@ async def retry_story(
     has_brief = await research_repo.get_research_brief(session, story.id) is not None
     to_status = StoryStatus.RESEARCH_READY if has_brief else StoryStatus.RESEARCHING
 
+    if to_status == StoryStatus.RESEARCHING:
+        _409_if_task_active(f"research:{story.id}")
+
     await _transition_or_409(session, story, {StoryStatus.FAILED}, to_status, "retry")
 
     story.error = None
@@ -238,7 +253,13 @@ async def evaluate_story(
 
     session.add(judge_repo.build_evaluation(story.run_id, story.id, "research", stage_eval))
 
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError:
+        # A concurrent /evaluate saved its result first (unique per story and
+        # stage). Keep theirs and return the current state.
+        await session.rollback()
+        await session.refresh(story)
 
     return await _story_detail_response(session, story)
 

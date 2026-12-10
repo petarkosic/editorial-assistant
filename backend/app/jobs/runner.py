@@ -24,6 +24,12 @@ async def _bounded(coro, semaphore):
         return await coro
 
 
+def is_active(key: str) -> bool:
+    """True while a task with this key is queued or still running (including its
+    final database writes), in this process."""
+    return key in _active_keys
+
+
 def enqueue(
     coro, semaphore: asyncio.Semaphore | None = None, key: str | None = None
 ) -> asyncio.Task | None:

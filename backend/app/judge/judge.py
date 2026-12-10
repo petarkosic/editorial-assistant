@@ -44,12 +44,17 @@ _RESEARCH_SYSTEM_PROMPT = """You are an expert editor evaluating a research brie
 AI research agent that used web search and page-fetch tools to investigate a story.
 
 Evaluate the brief on these criteria, each scored 1-5 (5 = excellent):
-1. Grounding - compare each key fact to the source text provided. A fact that no source text
-   supports is unsupported. If no source text is available, say so in your reasoning.
+1. Grounding - compare each key fact to the source text provided. The source text is only
+   the start of each page (truncated) and may omit some sources, so a fact you cannot find
+   there is not proof it is unsupported: mark it unsupported only if it contradicts the
+   text or is implausible given it, and say it could not be verified otherwise. If no
+   source text is available, say so in your reasoning.
 2. Coverage - does the brief cover the important angles of the story?
 3. Fact-Check Flag Quality - are the fact_check_flags sensible and appropriately cautious?
-4. Hallucination Check - are there claims in the brief that do NOT appear in any source text?
-   Check names, numbers, dates and quotations especially.
+4. Hallucination Check - are there claims in the brief that contradict the source text or
+   look invented? Check names, numbers, dates and quotations especially. Remember the
+   source text is truncated, so a claim that is merely absent from it is a weaker signal
+   than one that conflicts with it.
 5. Source Usage - were the sources (URLs actually fetched) put to good use in the brief?
 6. Research Strategy Quality - given the tool-call trace (if provided), were the
    search/fetch choices sensible, did the agent stop at a reasonable point, and
@@ -203,7 +208,8 @@ class Judge:
             f"OPEN QUESTIONS: {json.dumps(brief.open_questions)}\n"
             f"FACT-CHECK FLAGS: {json.dumps(brief.fact_check_flags)}\n"
             f"SOURCES: {json.dumps([s.model_dump() for s in brief.sources])}\n\n"
-            f"SOURCE TEXT (untrusted):\n{source_text}\n\n"
+            f"SOURCE TEXT (untrusted; first {_EXCERPT_CHARS} characters of up to "
+            f"{_MAX_EXCERPT_SOURCES} pages, so partial):\n{source_text}\n\n"
             f"TOOL-CALL TRACE:\n{trace_block}"
         )
 
