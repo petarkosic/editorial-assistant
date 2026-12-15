@@ -7,7 +7,7 @@ from typing import Callable, NamedTuple
 from langfuse import observe
 from pydantic import ValidationError
 
-from app.core.gnews import decode_google_news_url, is_google_news_url
+from app.core.gnews import decode_google_news_urls, is_google_news_url
 from app.core.llm import get_client
 from app.core.settings import settings
 from app.research.fetcher import ArticleFetcherTool
@@ -110,15 +110,12 @@ def _starting_links(finding: AnalysisResult) -> list[str]:
     Google News links are opaque redirects the model can't read or fetch, so
     they're decoded first; any that still can't be decoded are dropped.
     """
-    links: list[str] = []
-    for url in dict.fromkeys(u for u in (finding.original_link, *finding.description) if u):
-        resolved = decode_google_news_url(url) if is_google_news_url(url) else url
-        if is_google_news_url(resolved) or resolved in links:
-            continue
-
-        links.append(resolved)
-
-    return links
+    urls = list(
+        dict.fromkeys(url for url in (finding.original_link, *finding.description) if url)
+    )
+    decoded = decode_google_news_urls([url for url in urls if is_google_news_url(url)])
+    resolved = (decoded.get(url, url) for url in urls)
+    return list(dict.fromkeys(url for url in resolved if not is_google_news_url(url)))
 
 
 # The same for every story: the story itself (RSS text, so untrusted) goes in the

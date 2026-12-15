@@ -44,7 +44,7 @@ async def run_scout_task(run_id: str, session_factory=SessionLocal) -> None:
             # while the links are being decoded.
             stage_eval, resolved = await asyncio.gather(
                 run_in_thread(Judge().evaluate_scout, report),
-                run_in_thread(agent.resolve_original_links, report),
+                agent.resolve_original_links(report),
                 return_exceptions=True,
             )
             if isinstance(resolved, BaseException):

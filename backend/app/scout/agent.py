@@ -1,21 +1,17 @@
 import json
 import logging
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from langfuse import observe
 
 from app.core.errors import UserFacingError
-from app.core.gnews import decode_google_news_url
+from app.core.gnews import decode_google_news_urls_async, is_google_news_url
 from app.core.llm import get_client
 from app.core.settings import settings
 from app.scout.schemas import AnalysisResult, NewsArticle, ScoutOut, ScoutReport
 from app.scout.tools import NewsFetcherTool
 
 logger = logging.getLogger("app.scout.agent")
-
-# Kept small: each decode is a request to Google, which throttles bursts.
-_MAX_PARALLEL_DECODES = 4
 
 SYSTEM_PROMPT = """You are an assistant editor at a major news organization. Your sole task is to monitor incoming news feeds and identify the most important and breaking stories.
 
@@ -135,29 +131,30 @@ class NewsScoutAgent:
             excluded_articles=[a.title for a in articles if a.title not in kept_titles],
         )
 
-    def resolve_original_links(self, report: ScoutReport) -> ScoutReport:
-        """Decode each finding's Google News link to the publisher's URL, concurrently.
+    async def resolve_original_links(self, report: ScoutReport) -> ScoutReport:
+        """Resolve Google News links in selected findings to publisher URLs.
 
-        Returns a new report and leaves the input untouched, so it can safely
-        overlap with other readers of that report. Never raises: a link that
-        can't be decoded is kept as-is.
+        Leaves the input untouched so the judge can read it concurrently.
+        Keeps the original link when it cannot be decoded.
         """
         findings = report.important_findings
-        if not findings:
+        google_urls = list(
+            dict.fromkeys(
+                f.original_link for f in findings if is_google_news_url(f.original_link)
+            )
+        )
+        if not google_urls:
             return report
 
-        with ThreadPoolExecutor(
-            max_workers=min(len(findings), _MAX_PARALLEL_DECODES)
-        ) as pool:
-            links = list(
-                pool.map(decode_google_news_url, (f.original_link for f in findings))
-            )
+        decoded = await decode_google_news_urls_async(google_urls)
 
         return report.model_copy(
             update={
                 "important_findings": [
-                    f.model_copy(update={"original_link": link})
-                    for f, link in zip(findings, links)
+                    f.model_copy(
+                        update={"original_link": decoded.get(f.original_link, f.original_link)}
+                    )
+                    for f in findings
                 ]
             }
         )
